@@ -1,5 +1,5 @@
 {
-  "about": "Settings for the static data service built by pipeline/build-api.mjs. min_cases[n] is the smallest number of matching cases a combination of n filters needs before it gets its own file (0 switches that depth off; thresholds may not fall as depth grows). explicit_urls_to_depth: views with up to this many filters list the full address of every narrower view. core_fields: the fields whose breakdown is kept in views at the deepest level, which are slimmed down to save space.",
+  "about": "Settings for the static data service built by pipeline/build-api.mjs. min_cases[n] is the smallest number of matching cases a combination of n filters needs before it gets its own file (0 switches that depth off; thresholds may not fall as depth grows). explicit_urls_to_depth: views with up to this many filters list the full address of every narrower view. core_fields: the fields whose breakdown is kept in views at the deepest level, which are slimmed down to save space. exclude_fields: fields not offered as filters (free text with a long tail of one-off values).",
   "site_url": "https://andyg2.github.io/aibreachvis/",
   "min_cases": {
     "2": 1,
@@ -22,5 +22,8 @@
     "origin",
     "danger_band",
     "year"
+  ],
+  "exclude_fields": [
+    "records_unit"
   ]
 }

@@ -36,7 +36,7 @@ const cases = corpus.cases; const N = cases.length; const W = Math.ceil(N / 32);
 const regField = new Map(corpus.fields.map((f) => [f.key, f]));
 
 // ---------- filter fields and keys ----------
-const slug = (v) => String(v).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'blank';
+const slug = (v) => String(v).toLowerCase().normalize('NFKD').replace(/[^a-z0-9._]+/g, '-').replace(/^[-.]+|[-.]+$/g, '') || 'blank';
 const quarter = (d) => `${d.slice(0, 4)}-q${Math.floor((Number(d.slice(5, 7)) - 1) / 3) + 1}`;
 const band = (v, steps) => { if (typeof v !== 'number') return null; for (const [limit, name] of steps) if (v < limit) return name; return steps[steps.length - 1][1]; };
 const VIRTUAL = [
@@ -47,10 +47,12 @@ const VIRTUAL = [
   { key: 'report_delay', label: 'Time from event to public report', group: 'Speed of reporting', description: 'Days from the end of the activity to the first public report, in bands. Cases without both dates have no value.', get: (c) => band(c.lag_activity_to_disclosure, [[8, 'within-a-week'], [31, 'within-a-month'], [92, 'within-three-months'], [Infinity, 'over-three-months']]), labels: { 'within-a-week': 'Within a week', 'within-a-month': 'Over a week, within a month', 'within-three-months': 'Over a month, within three months', 'over-three-months': 'Over three months' } },
 ];
 const fields = [
-  ...corpus.fields.filter((f) => ['category', 'ordinal', 'multi'].includes(f.kind)).map((f) => ({ key: f.key, label: f.label, group: f.group, kind: f.kind, origin: f.origin, description: f.description, get: (c) => c[f.key], labelOf: (raw) => f.values?.find((x) => String(x.v) === String(raw))?.label ?? String(raw) })),
+  ...corpus.fields.filter((f) => ['category', 'ordinal', 'multi'].includes(f.kind) && !(cfg.exclude_fields ?? []).includes(f.key)).map((f) => ({ key: f.key, label: f.label, group: f.group, kind: f.kind, origin: f.origin, description: f.description, scale: f.open ? null : f.values ?? null, get: (c) => c[f.key], labelOf: (raw) => f.values?.find((x) => String(x.v) === String(raw))?.label ?? String(raw) })),
   ...VIRTUAL.map((v) => ({ ...v, kind: 'category', origin: 'derived', virtual: true, labelOf: (raw) => v.labels?.[raw] ?? String(raw) })),
 ];
 const fieldByKey = new Map(fields.map((f) => [f.key, f]));
+fields.forEach((f, i) => { f.i = i; });
+const MULTI = fields.filter((f) => f.kind === 'multi').map((f) => f.key);
 const valuesOf = (f, c) => { const v = f.get(c); return (Array.isArray(v) ? v : [v]).filter((x) => x !== null && x !== undefined && x !== ''); };
 
 const keyMap = new Map(); // "<field>.<slug>" -> key object
@@ -65,6 +67,7 @@ for (const f of fields) {
     if (!(k.mask[i >> 5] & (1 << (i & 31)))) { k.mask[i >> 5] |= 1 << (i & 31); k.count++; }
   }
 }
+const hasValue = fields.map((f) => cases.map((c) => valuesOf(f, c).length > 0));
 // ASCII order of the key text is the one canonical order used in every path.
 const keys = [...keyMap.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 keys.forEach((k, i) => { k.i = i; });
@@ -105,6 +108,9 @@ function buildView(ks, mask, idx) {
     (breakdown[k.field] ??= {})[k.value] = n;
     if (!inFilter.has(k.i) && depth < MAX_DEPTH && n >= MIN[depth + 1]) narrower.push(k);
   }
+  // Fields where some of these cases have no value: shares must not be worked out over the full count.
+  const noValue = {};
+  for (const f of fields) { if (lean && !CORE.has(f.key)) continue; let n = 0; for (const i of idx) if (!hasValue[f.i][i]) n++; if (n) noValue[f.key] = n; }
   const sorted = [...idx].sort(byReported);
   const danger = nums(idx, 'danger_score'); const lag = nums(idx, 'lag_activity_to_disclosure');
   const byMonth = {}; for (const i of sorted) if (cases[i].disclosed) { const m = cases[i].disclosed.slice(0, 7); byMonth[m] = (byMonth[m] ?? 0) + 1; }
@@ -124,6 +130,8 @@ function buildView(ks, mask, idx) {
     cases: lean ? sorted.map((i) => ({ id: cases[i].id, reported: cases[i].disclosed, danger: cases[i].danger_score })) : sorted.map(caseBrief),
     ...(lean ? { breakdown_covers: 'main fields only; the views one level up cover every field' } : {}),
     breakdown,
+    no_value: noValue,
+    ...(depth <= 1 ? { reading_notes: { breakdown: 'Each number is how many of the matching cases have that value, which is also the count you would get by adding that key to the filter.', no_value: 'Cases with nothing recorded for a field. They are in no line of that field\'s breakdown, so work out shares over count minus no_value.', several_values: `A case can hold several values in these fields, so their lines can add up to more than count: ${MULTI.join(', ')}.`, means: 'Means and medians in stats cover only the cases that have the number.', zero: 'A value that is absent from the breakdown has zero matching cases.' } } : {}),
     narrower: depth >= MAX_DEPTH
       ? { available: false, note: 'Deepest pre-computed level. For a further filter, intersect these case ids with the cases list of that filter\'s own view.' }
       : { available: true, depth: depth + 1, min_cases: MIN[depth + 1], rule: `A narrower view exists for every key in "breakdown" that is not already in the filter and has at least ${MIN[depth + 1]} case${MIN[depth + 1] === 1 ? '' : 's'}. Its address is ${API}view/ followed by all the keys sorted in ASCII order and joined by "/", then ".json".`, ...(depth === 0 ? { list: `${API}fields.json`, list_note: 'Every single-filter key with its address, field by field.' } : depth === 1 ? { list: `${API}view/${ks[0].key}/index.json`, list_note: 'The full address of every narrower view, in a file of its own to keep this one small.' } : depth <= URLS_DEPTH ? { urls: Object.fromEntries(narrower.map((k) => [k.key, viewUrl([...ks, k].sort((a, b) => a.i - b.i))])) } : {}) },
@@ -134,8 +142,8 @@ function buildView(ks, mask, idx) {
 
 function viewMarkdown(ks, v, narrower) {
   const title = ks.length ? ks.map((k) => `${k.field_label}: ${k.value_label}`).join(' AND ') : 'All cases';
-  const L = [`# ${title}`, '', `${v.count} of ${v.total_cases} cases match. Data file: ${v.url}`, ''];
-  if (ks.length) L.push(`Filter keys: ${ks.map((k) => `\`${k.key}\``).join(', ')}. Broader: ${v.broader.map((u) => `[${u.replace(API, '')}](${u.replace(/\.json$/, '.md')})`).join(', ')}`, '');
+  const L = [`# ${title}`, '', `${v.count} of ${v.total_cases} ${v.total_cases === 1 ? 'case matches' : 'cases match'}. Data file: ${v.url}`, ''];
+  if (ks.length) L.push(`Filter keys: ${ks.map((k) => `\`${k.key}\``).join(', ')}. Broader: ${v.broader.map((u) => `[${u.replace(API, '').replace(/\.json$/, '.md')}](${u.replace(/\.json$/, '.md')})`).join(', ')}`, '');
   const s = v.stats;
   L.push('## Summary', '');
   if (s.danger_score) L.push(`- Danger score (0 to 100, default weights): mean ${s.danger_score.mean}, median ${s.danger_score.median}, range ${s.danger_score.min} to ${s.danger_score.max}`);
@@ -144,10 +152,10 @@ function viewMarkdown(ks, v, narrower) {
   L.push(`- First reported ${s.first_reported ?? 'n/a'}, last reported ${s.last_reported ?? 'n/a'}`, '');
   L.push('## Cases reported per month', '', '| Month | Cases |', '|---|---|', ...Object.entries(v.by_month).map(([m, n]) => `| ${m} | ${n} |`), '');
   L.push('## Cases', '', '| Reported | Case | Danger |', '|---|---|---|', ...v.cases.map((c) => `| ${c.reported ?? ''} | [${mdEsc(c.title)}](${API}cases/${c.id}.md) | ${c.danger ?? ''} |`), '');
-  L.push('## Breakdown by every field', '', 'Each line gives the number of matching cases with that value. A case can have several values in fields such as techniques, so those lines can add up to more than the total.', '');
+  L.push('## Breakdown by every field', '', 'Each line gives the number of matching cases with that value. Where a field is marked "several values per case" its lines can add up to more than the total. "Nothing recorded" cases are in no other line of that field, so work out shares without them.', '');
   for (const [fk, vals] of Object.entries(v.breakdown)) {
     const f = fieldByKey.get(fk);
-    L.push(`- **${f.label}** (\`${fk}\`): ${Object.entries(vals).sort((a, b) => b[1] - a[1]).map(([val, n]) => `${keyMap.get(`${fk}.${val}`).value_label} (\`${val}\`) ${n}`).join('; ')}`);
+    L.push(`- **${f.label}** (\`${fk}\`${f.kind === 'multi' ? ', several values per case' : ''}): ${Object.entries(vals).sort((a, b) => b[1] - a[1]).map(([val, n]) => `${keyMap.get(`${fk}.${val}`).value_label} (\`${val}\`) ${n}`).join('; ')}${v.no_value[fk] ? `; nothing recorded ${v.no_value[fk]}` : ''}`);
   }
   L.push('');
   if (v.narrower.available) {
@@ -177,16 +185,17 @@ function walk(ks, mask) {
 
 // ---------- everything else ----------
 const scoring = corpus.scoring;
+const keysOfCase = (c) => keys.filter((k) => valuesOf(fieldByKey.get(k.field), c).some((raw) => String(raw) === k.raw)).map((k) => k.key);
 function caseRecord(c) {
   const parts = scoring.components.map((comp) => ({ component: comp.key, label: comp.label, weight: comp.weight, value_0_to_1: componentValue(comp.key, c, scoring) }));
-  const myKeys = keys.filter((k) => valuesOf(fieldByKey.get(k.field), c).some((raw) => String(raw) === k.raw)).map((k) => k.key);
-  return { service: 'AI Breach Vis static data service v1', guide: `${SITE}llms.txt`, url: `${API}cases/${c.id}.json`, readable: `${API}cases/${c.id}.md`, page: `${SITE}#/case/${c.id}`, ...c, danger_score_parts: parts, filter_keys: myKeys };
+  const myKeys = keysOfCase(c);
+  return { service: 'AI Breach Vis static data service v1', guide: `${SITE}llms.txt`, url: `${API}cases/${c.id}.json`, readable: `${API}cases/${c.id}.md`, page: `${SITE}#/case/${c.id}`, filter_keys_note: 'filter_keys lists the exact keys this case matches. Use these (or the field files) when building a view address; values of free-text fields such as models and developers are written differently in keys.', ...c, danger_score_parts: parts, filter_keys: myKeys };
 }
 function caseMarkdown(c) {
   const lab = (fk, raw) => { const f = regField.get(fk); return f?.values?.find((x) => String(x.v) === String(raw))?.label ?? String(raw); };
   const show = (fk) => { const v = c[fk]; if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) return null; return (Array.isArray(v) ? v : [v]).map((x) => lab(fk, x)).join('; '); };
   const L = [`# ${c.title}`, '', c.summary ?? '', '', `- Case id: \`${c.id}\``, `- Developer: ${c.lab}`, `- Model: ${c.model}`, `- First reported: ${c.disclosed ?? 'not established'}`, `- Happened: ${c.activity_label ?? c.activity_end ?? 'not established'}`, `- Discovered: ${c.discovered ?? c.discovered_label ?? 'not established'}`, `- Days from event to public report: ${c.lag_activity_to_disclosure ?? 'not established'}`, `- Where: ${c.location_label ?? 'not stated'}`, `- Evidence: ${c.evidence_status ?? 'not stated'}`, `- Danger score (0 to 100, default weights): ${c.danger_score ?? 'n/a'}`,
-    `- Record from: ${c.origin === 'local' ? `added by AI Breach Vis${c.found_via ? `, found through the ${c.found_via.name} (incident ${c.found_via.id}, ${c.found_via.url})` : ''}` : 'AI Overreach Tracker (Benjamin Strick, CC BY 4.0)'}`, `- Web page: ${SITE}#/case/${c.id}`, `- Data file: ${API}cases/${c.id}.json`, '',
+    `- Record from: ${c.origin === 'local' ? `added by AI Breach Vis${c.found_via ? `, found through the ${c.found_via.name} (incident ${c.found_via.id}, ${c.found_via.url})` : ''}` : 'AI Overreach Tracker (Benjamin Strick, CC BY 4.0)'}`, `- Web page: ${SITE}#/case/${c.id}`, `- Data file: ${API}cases/${c.id}.json`, `- Filter keys this case matches: ${keysOfCase(c).map((k) => `\`${k}\``).join(', ')}`, '',
     '## What happened', '', `**The task.** ${c.task ?? ''}`, '', `**What the AI did.** ${c.action ?? ''}`, '', `**Outcome.** ${c.outcome ?? ''}`, ''];
   if (c.caveat) L.push(`**Caveats.** ${c.caveat}`, '');
   if (c.date_notes) L.push(`**Dates.** ${c.date_notes}`, '');
@@ -222,8 +231,8 @@ function build() {
   emit('api/v1/fields.json', { service: 'AI Breach Vis static data service v1', guide: `${SITE}llms.txt`, fields_version: corpus.meta.fields_version, how: 'A filter key is <field>.<value>. Open a field\'s url for its values, their labels, how many cases have each, and the address of each single-filter view.', filter_fields: fieldIndex, number_fields: numberFields, danger_score: scoring }, 'index');
   emit('api/v1/filters/index.json', { service: 'AI Breach Vis static data service v1', guide: `${SITE}llms.txt`, how: 'Filter keys are listed field by field. Open a field\'s url for its keys and the address of each single-filter view.', filter_keys: K, fields: fieldIndex.map((f) => ({ field: f.field, label: f.label, values: f.values, url: f.url })) }, 'index');
   for (const f of fieldDoc) {
-    emit(`api/v1/fields/${f.field}.json`, { service: 'AI Breach Vis static data service v1', guide: `${SITE}llms.txt`, ...f, note: f.kind === 'multi' ? 'A case can have several values in this field, so the counts can add up to more than the number of cases.' : 'A case has at most one value in this field; cases with no value are not counted under any key.', cases_with_a_value: cases.filter((c) => valuesOf(fieldByKey.get(f.field), c).length).length, total_cases: N, values: f.values.map((v) => ({ ...v, readable: v.url.replace(/\.json$/, '.md') })), time_series: f.field === 'year' || f.field === 'quarter' || f.field === 'month' ? undefined : { month: `${API}series/month/${f.field}.json`, quarter: `${API}series/quarter/${f.field}.json` } }, 'field');
-    emit(`api/v1/fields/${f.field}.md`, [`# ${f.label} (\`${f.field}\`)`, '', `${f.description}${f.from === 'assessed' ? ' Assessed by this project from the cited sources.' : ''}`, '', f.kind === 'multi' ? 'A case can have several values in this field, so the counts can add up to more than the number of cases.' : 'A case has at most one value in this field.', '', '| Filter key | Meaning | Cases |', '|---|---|---|', ...f.values.map((v) => `| [\`${v.key}\`](${v.url.replace(/\.json$/, '.md')}) | ${mdEsc(v.label)} | ${v.cases} |`), '', `Data file: ${fieldUrl(f.field)}`, ''].join('\n'), 'field (markdown)');
+    emit(`api/v1/fields/${f.field}.json`, { service: 'AI Breach Vis static data service v1', guide: `${SITE}llms.txt`, ...f, note: f.kind === 'multi' ? 'A case can have several values in this field, so the counts can add up to more than the number of cases.' : 'A case has at most one value in this field; cases with no value are not counted under any key.', cases_with_a_value: cases.filter((c) => valuesOf(fieldByKey.get(f.field), c).length).length, cases_with_no_value: cases.filter((c) => !valuesOf(fieldByKey.get(f.field), c).length).length, total_cases: N, ...(fieldByKey.get(f.field).scale ? { full_scale: fieldByKey.get(f.field).scale.map((x) => ({ value: slug(x.v), label: x.label, cases: keyMap.get(`${f.field}.${slug(x.v)}`)?.count ?? 0 })), full_scale_note: 'Every value the field can take. Values with 0 cases have no key and no view.' } : {}), values: f.values.map((v) => ({ ...v, readable: v.url.replace(/\.json$/, '.md') })), time_series: f.field === 'year' || f.field === 'quarter' || f.field === 'month' ? undefined : { month: `${API}series/month/${f.field}.json`, quarter: `${API}series/quarter/${f.field}.json` } }, 'field');
+    emit(`api/v1/fields/${f.field}.md`, [`# ${f.label} (\`${f.field}\`)`, '', `${f.description}${f.from === 'assessed' ? ' Assessed by this project from the cited sources.' : ''}`, '', f.kind === 'multi' ? 'A case can have several values in this field, so the counts can add up to more than the number of cases.' : 'A case has at most one value in this field.', '', '| Filter key | Meaning | Cases |', '|---|---|---|', ...f.values.map((v) => `| [\`${v.key}\`](${v.url.replace(/\.json$/, '.md')}) | ${mdEsc(v.label)} | ${v.cases} |`), '', ...(() => { const none = cases.filter((c) => !valuesOf(fieldByKey.get(f.field), c).length).length; const unused = (fieldByKey.get(f.field).scale ?? []).filter((x) => !keyMap.has(`${f.field}.${slug(x.v)}`)); return [none ? `${none} of the ${N} cases have nothing recorded for this field.` : `All ${N} cases have a value for this field.`, ...(unused.length ? ['', `Values on the scale that no case has (so they have no key): ${unused.map((x) => `${x.label} (${x.v})`).join('; ')}.`] : []), '']; })(), `Data file: ${fieldUrl(f.field)}`, ''].join('\n'), 'field (markdown)');
   }
   const fmd = ['# Fields and filter keys', '', `Every filter key is \`<field>.<value>\`. ${K} keys across ${fields.length} fields. Open a field for its values, what each means and how many of the ${N} cases have it.`, ''];
   for (const g of [...new Set(fields.map((f) => f.group))]) {
@@ -231,7 +240,6 @@ function build() {
   }
   fmd.push('## Number fields (not filters)', '', ...numberFields.map((f) => `- ${f.label} (\`${f.field}\`): ${f.description}`), '');
   emit('api/v1/fields.md', fmd.join('\n'), 'index');
-  emit('api/v1/filters/index.md', fmd.join('\n'), 'index');
 
   // Time series: cases per period split by each field.
   const periodsOf = (grain) => { const ps = [...new Set(cases.filter((c) => c.disclosed).map((c) => (grain === 'month' ? c.disclosed.slice(0, 7) : quarter(c.disclosed))))].sort(); if (!ps.length) return ps; if (grain !== 'month') { const out = []; let [y, n] = [Number(ps[0].slice(0, 4)), Number(ps[0].slice(-1))]; const end = ps[ps.length - 1]; for (;;) { const p = `${y}-q${n}`; out.push(p); if (p >= end) break; n++; if (n > 4) { n = 1; y++; } } return out; } const out = []; let [y, m] = ps[0].split('-').map(Number); const end = ps[ps.length - 1]; for (;;) { const p = `${y}-${String(m).padStart(2, '0')}`; out.push(p); if (p >= end) break; m++; if (m > 12) { m = 1; y++; } } return out; };
@@ -246,24 +254,24 @@ function build() {
       cases.forEach((c) => { const p = pi.get(pOf(c)); if (p === undefined) return; total[p]++; if (typeof c.danger_score === 'number') { dsum[p] += c.danger_score; dn[p]++; } });
       const series = ks.map((k) => { const counts = periods.map(() => 0); for (const i of members(k.mask)) { const p = pi.get(pOf(cases[i])); if (p !== undefined) counts[p]++; } return { key: k.key, value: k.value, label: k.value_label, counts }; });
       const rel = `series/${grain}/${f.key}`;
-      emit(`api/v1/${rel}.json`, { service: 'AI Breach Vis static data service v1', guide: `${SITE}llms.txt`, url: `${API}${rel}.json`, csv: `${API}${rel}.csv`, what: `Cases first reported per ${grain}, split by ${f.label}.`, note: f.kind === 'multi' ? 'A case can have several values in this field, so the series can add up to more than the total.' : 'Each case has at most one value in this field.', field: f.key, field_label: f.label, grain, periods, all_cases: total, mean_danger_score: dsum.map((s, i) => (dn[i] ? round1(s / dn[i]) : null)), series }, 'series');
+      emit(`api/v1/${rel}.json`, { service: 'AI Breach Vis static data service v1', guide: `${SITE}llms.txt`, url: `${API}${rel}.json`, csv: `${API}${rel}.csv`, what: `Cases first reported per ${grain}, split by ${f.label}.`, note: f.kind === 'multi' ? 'A case can have several values in this field, so the series can add up to more than the total.' : `Each case has at most one value in this field. ${cases.filter((c) => !valuesOf(f, c).length).length} of ${N} cases have nothing recorded for it and are in all_cases only.`, field: f.key, field_label: f.label, grain, periods, all_cases: total, mean_danger_score: dsum.map((s, i) => (dn[i] ? round1(s / dn[i]) : null)), series }, 'series');
       emit(`api/v1/${rel}.csv`, [['period', 'all_cases', ...series.map((s) => s.label)].map(csvCell).join(','), ...periods.map((p, i) => [p, total[i], ...series.map((s) => s.counts[i])].map(csvCell).join(','))].join('\n') + '\n', 'series (csv)');
       seriesIndex.push({ grain, field: f.key, label: f.label, url: `${API}${rel}.json`, csv: `${API}${rel}.csv` });
     }
   }
-  emit('api/v1/series/index.json', { service: 'AI Breach Vis static data service v1', guide: `${SITE}llms.txt`, how: `${API}series/<month|quarter>/<field>.json (or .csv)`, series: seriesIndex }, 'index');
+  emit('api/v1/series/index.json', { service: 'AI Breach Vis static data service v1', guide: `${SITE}llms.txt`, how: `${API}series/<month|quarter>/<field>.json (or .csv). There is one for every filter field except year, quarter and month, which are the periods themselves.`, series: seriesIndex }, 'index');
 
   // Cross-tabulations of every pair of fields.
-  const xf = fields.filter((x) => x.key !== 'month'); const xIndex = [];
+  const xf = fields; const xIndex = [];
   for (let a = 0; a < xf.length; a++) for (let b = a + 1; b < xf.length; b++) {
     const [fa, fb] = [xf[a], xf[b]].sort((x, y) => (x.key < y.key ? -1 : 1));
     const ra = keys.filter((k) => k.field === fa.key); const cb = keys.filter((k) => k.field === fb.key);
     const counts = ra.map((r) => cb.map((c) => { let n = 0; for (let w = 0; w < W; w++) n += pop(r.mask[w] & c.mask[w]); return n; }));
     const rel = `crosstab/${fa.key}/${fb.key}`;
-    emit(`api/v1/${rel}.json`, { service: 'AI Breach Vis static data service v1', guide: `${SITE}llms.txt`, url: `${API}${rel}.json`, what: `Number of cases for each combination of ${fa.label} (rows) and ${fb.label} (columns).`, rows_field: fa.key, columns_field: fb.key, rows: ra.map((k) => ({ key: k.key, label: k.value_label, cases: k.count })), columns: cb.map((k) => ({ key: k.key, label: k.value_label, cases: k.count })), counts }, 'crosstab');
+    emit(`api/v1/${rel}.json`, { service: 'AI Breach Vis static data service v1', guide: `${SITE}llms.txt`, url: `${API}${rel}.json`, what: `Number of cases for each combination of ${fa.label} (rows) and ${fb.label} (columns).`, rows_field: fa.key, columns_field: fb.key, notes: [...(fa.kind === 'multi' || fb.kind === 'multi' ? [`A case can hold several values in ${[fa, fb].filter((x) => x.kind === 'multi').map((x) => x.key).join(' and ')}, so cells can add up to more than the number of cases.`] : []), `Cases with nothing recorded for either field are in no cell: ${cases.filter((c) => !valuesOf(fa, c).length || !valuesOf(fb, c).length).length} of ${N}.`], rows: ra.map((k) => ({ key: k.key, label: k.value_label, cases: k.count })), columns: cb.map((k) => ({ key: k.key, label: k.value_label, cases: k.count })), counts }, 'crosstab');
     xIndex.push(`${fa.key}/${fb.key}`);
   }
-  emit('api/v1/crosstab/index.json', { service: 'AI Breach Vis static data service v1', guide: `${SITE}llms.txt`, how: `${API}crosstab/<fieldA>/<fieldB>.json with the two field names in ASCII order.`, base: `${API}crosstab/`, pairs: xIndex }, 'index');
+  emit('api/v1/crosstab/index.json', { service: 'AI Breach Vis static data service v1', guide: `${SITE}llms.txt`, how: `${API}crosstab/<fieldA>/<fieldB>.json with the two field names in ASCII order (compare the names character by character; "_" sorts after digits and before letters). Every pair of filter fields has one. The other order does not exist.`, base: `${API}crosstab/`, pairs: xIndex }, 'index');
 
   // Rankings.
   const ranked = cases.map((c, i) => i).filter((i) => typeof cases[i].danger_score === 'number').sort((a, b) => cases[b].danger_score - cases[a].danger_score || cases[a].id.localeCompare(cases[b].id));
@@ -279,7 +287,7 @@ function build() {
   const index = {
     service: 'AI Breach Vis static data service v1', guide: `${SITE}llms.txt`, website: SITE, licence: `${SITE}data/LICENSE.txt`,
     what: `${N} publicly reported cases of AI systems acting beyond their instructions or authorised limits, with ${fields.length} filter fields. Everything is a static file; there is nothing to query, only addresses to fetch.`,
-    naming: { filter_key: '<field>.<value>, lower case, for example category.access or year.2026', view: `${API}view/<key>/<key>/<key>.json - the keys of all filters, sorted in ASCII order and joined by "/". All keys are ANDed.`, no_filter: `${API}view/all.json`, ascii_order: 'Compare character by character using ASCII codes: "-" then "." then digits then "_" then letters.', levels, deeper: 'Each view gives the count for every further key in "breakdown". Beyond the deepest level, intersect the "cases" lists of the single-filter views.', either_or: 'For "this value OR that value", take the union of the "cases" lists of the two views.' },
+    naming: { filter_key: '<field>.<value>, lower case, for example category.access or year.2026', view: `${API}view/${Array.from({ length: MAX_DEPTH }, () => '<key>').join('/')}.json - one to ${MAX_DEPTH} filter keys, sorted in ASCII order and joined by "/". All keys are ANDed.`, key_values: 'Coded values are used as they appear in case files (category.task_scope). Free-text values are lower-cased with spaces and other punctuation turned into "-" (models.claude-opus-4.6). Take keys from the field files or a case\'s filter_keys rather than guessing.', missing_file: 'A missing file is not proof of zero: it can mean a misspelt key, keys out of order, or too few cases for that level. For a reliable count use the breakdown of the view one level up; a key absent from a breakdown has zero cases.', same_field: 'Two values of one field can be combined only for fields that hold several values per case.', no_filter: `${API}view/all.json`, ascii_order: 'Compare the whole key texts character by character using ASCII codes: "-" then "." then digits then "_" then letters. Not a dictionary sort and not a sort by field name: technique_families.deception < techniques.spending < techniques_attempted.spending.', levels, deeper: 'Each view gives the count for every further key in "breakdown". Beyond the deepest level, intersect the "cases" lists of the single-filter views.', either_or: 'For "this value OR that value", take the union of the "cases" lists of the two views.' },
     start_here: { all_cases_view: `${API}view/all.json`, fields: `${API}fields.json`, one_field: `${API}fields/<field>.json`, cases: `${API}cases/index.json`, time_series: `${API}series/index.json`, cross_tabs: `${API}crosstab/index.json`, danger_ranking: `${API}rank/danger.json`, report_delay_ranking: `${API}rank/report-delay.json`, whole_corpus_json: `${SITE}data/corpus.json`, whole_corpus_csv: `${SITE}data/corpus.csv`, manifest: `${API}manifest.json` },
     readable_versions: 'Markdown twins exist for: index.md, fields.md, fields/<field>.md, cases/index.md, cases/<id>.md, view/all.md and every single-filter view (swap .json for .md).',
     credits: m.datasets.map((d) => ({ name: d.name, by: d.by, licence: d.licence, url: d.url, cases: d.cases })),
@@ -289,7 +297,7 @@ function build() {
   const eg1 = keys.find((k) => k.key === 'category.access') ?? keys[0]; const eg2 = keys.find((k) => k.key === 'setting.testing') ?? keys[1]; const eg3 = keys.find((k) => k.key === 'year.2026') ?? keys[2];
   const guide = [
     '# AI Breach Vis', '',
-    `> ${N} publicly reported cases of AI systems acting beyond their instructions or authorised limits (reaching systems they were not meant to, getting past technical restrictions, publishing without permission, going against explicit instructions), each with sources, dates and ${corpus.fields.length} structured fields. Everything here is a static file: there is no query endpoint, only addresses to fetch. Built ${m.generated_on}.`, '',
+    `> ${N} publicly reported cases of AI systems acting beyond their instructions or authorised limits (reaching systems they were not meant to, getting past technical restrictions, publishing without permission, going against explicit instructions), each with sources, dates and structured fields, ${fields.length} of which can be used as filters. Everything here is a static file: there is no query endpoint, only addresses to fetch. Built ${m.generated_on}.`, '',
     'Read this before using the numbers:', '',
     '- The record counts what gets disclosed, not what happens. Developers and evaluators that publish more appear more often, so counts per company are not a safety ranking.',
     '- A case is included only when the account is corroborated to a reasonable degree (confirmed at least in part by the developer, the affected organisation, a government body or an evaluator, or backed by public records an independent party has checked).',
@@ -297,13 +305,18 @@ function build() {
     '- When you repeat a claim about a case, cite the case\'s own linked sources.', '',
     '## How to get an answer', '',
     `- One case: [${API}cases/index.md](${API}cases/index.md) lists them all; each case is at \`${API}cases/<id>.md\` (readable) and \`.json\` (data).`,
-    `- A count or a list for a filter: fetch the view for that filter. A filter key is \`<field>.<value>\`, for example \`${eg1.key}\`. The fields are listed below; each field's page lists its keys with their addresses (as data: \`${API}fields/<field>.json\`).`,
-    `- Several filters at once (AND): \`${API}view/<key>/<key>/<key>.json\` with the keys sorted in ASCII order ("-" then "." then digits then "_" then letters) and joined by "/". Example: ${viewUrl([eg1, eg2, eg3].slice(0, Math.max(2, MAX_DEPTH)).sort((a, b) => a.i - b.i))}`,
-    `- You rarely need to build an address by hand: every view lists the full address of each narrower view under \`narrower.urls\`${URLS_DEPTH < MAX_DEPTH - 1 ? ` (down to ${URLS_DEPTH + 1} filters; below that it states the rule)` : ''}, and its "breakdown" already gives the count for every further key.`,
-    `- Pre-computed levels: ${levels.map((l) => `${l.filters} filter${l.filters === 1 ? '' : 's'}: ${l.files.toLocaleString('en-GB')} views${l.min_cases > 1 ? ` (combinations with at least ${l.min_cases} cases)` : ''}`).join('; ')}. A combination with no file has ${MIN[MAX_DEPTH] > 1 ? 'fewer cases than that threshold or ' : ''}no cases, or its keys are not in ASCII order.`,
-    '- More filters than that, or "this OR that": every view has a `cases` list of ids. Intersect the lists for AND, take the union for OR.',
-    `- Trends over time: \`${API}series/<month|quarter>/<field>.json\` (or \`.csv\`) gives cases per period split by that field. Each view also has its own \`by_month\`.`,
-    `- Two fields against each other: \`${API}crosstab/<fieldA>/<fieldB>.json\`, field names in ASCII order.`,
+    `- A count or a list for one filter: \`${API}view/<key>.json\`. A filter key is \`<field>.<value>\`, for example \`${eg1.key}\`. The fields are listed below; each field's page lists its keys with their addresses (as data: \`${API}fields/<field>.json\`).`,
+    `- Several filters at once (AND), up to ${MAX_DEPTH}: \`${API}view/${Array.from({ length: MAX_DEPTH }, () => '<key>').join('/')}.json\` with the keys sorted and joined by "/". Example: ${viewUrl([eg1, eg2, eg3].slice(0, Math.max(2, MAX_DEPTH)).sort((x, y) => x.i - y.i))}`,
+    '- Sorting the keys: compare the whole key texts character by character by ASCII code ("-" then "." then digits then "_" then letters). This is not a dictionary sort and not a sort by field name: `technique_families.deception` comes before `techniques.spending`, which comes before `techniques_attempted.spending`. Keys are lower case.',
+    '- Key values: coded values are used as they appear in the case files (`category.task_scope`). Free-text values are lower-cased with spaces and other punctuation turned into "-" (`models.claude-opus-4.6`, `attribution.acknowledged-by-developer`). When unsure, take the key from a field page or from a case file\'s `filter_keys` list rather than guessing.',
+    '- Two values of the same field can be combined only for fields that hold several values per case (for example two techniques used together). For other fields that combination is always empty.',
+    `- Pre-computed levels: ${levels.map((l) => `${l.filters} filter${l.filters === 1 ? '' : 's'}: ${l.files.toLocaleString('en-GB')} views${l.min_cases > 1 ? ` (only combinations with at least ${l.min_cases} cases)` : ''}`).join('; ')}.`,
+    '- A missing file is not proof of zero. It can also mean a misspelt key, keys out of order, or too few cases for that level. The reliable way to get a count is the `breakdown` of the view one level up: it gives the number of cases for every further key, and a key that is absent there has zero. So for two filters you can read the answer from either single-filter view without fetching the pair at all.',
+    '- Addresses of narrower views are also written out in full: a one-filter view points to a list file (`narrower.list`), a two-filter view carries them itself (`narrower.urls`).',
+    '- More filters than the deepest level, or "this OR that": every view has a `cases` list of ids. Intersect the lists for AND, take the union for OR.',
+    '- Shares and averages: some fields are blank for some cases. Each view has `no_value` (cases with nothing recorded, per field); work out shares over `count` minus that. Fields that hold several values per case can add up to more than `count`. Means and medians in `stats` cover only cases that have the number.',
+    `- Trends over time: \`${API}series/<month|quarter>/<field>.json\` (or \`.csv\`) gives cases per period split by that field, for every filter field except year, quarter and month. Each view also has its own \`by_month\` (months with no cases are left out).`,
+    `- Two fields against each other: \`${API}crosstab/<fieldA>/<fieldB>.json\`, the two field names in ASCII order; only that order exists.`,
     `- Anything else: the whole corpus is one file, [${SITE}data/corpus.json](${SITE}data/corpus.json) (or [CSV](${SITE}data/corpus.csv)).`, '',
     '## Fields you can filter by', '',
     'The name on the left is what goes in a filter key; open it for the values it takes.', '',
@@ -328,7 +341,7 @@ function build() {
   emit('llms.txt', guide, 'guide');
   emit('api/v1/index.md', guide, 'guide');
   emit('llms-full.txt', [guide, '', '---', '', fmd.join('\n'), '', '---', '', ...order.map((i) => caseMarkdown(cases[i]) + '\n\n---\n')].join('\n'), 'guide');
-  emit('404.html', `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Not found - AI Breach Vis</title><meta name="robots" content="noindex"></head><body><h1>Nothing at this address</h1><p>If you were fetching a data view: the filter keys in the address must be sorted in ASCII order ("-" then "." then digits then "_" then letters), and a combination only has a file when enough cases match it (${levels.map((l) => `${l.filters} filter${l.filters === 1 ? '' : 's'}: at least ${l.min_cases}`).join('; ')}). No file means no cases, too few cases, or keys out of order.</p><p>Guide for AI tools: <a href="${SITE}llms.txt">${SITE}llms.txt</a>. All filter keys: <a href="${API}filters/index.json">${API}filters/index.json</a>. Website: <a href="${SITE}">${SITE}</a>.</p></body></html>\n`, 'guide');
+  emit('404.html', `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Not found - AI Breach Vis</title><meta name="robots" content="noindex"></head><body><h1>Nothing at this address</h1><p>If you were fetching a data view: the filter keys in the address must be sorted in ASCII order ("-" then "." then digits then "_" then letters), and a combination only has a file when enough cases match it (${levels.map((l) => `${l.filters} filter${l.filters === 1 ? '' : 's'}: at least ${l.min_cases}`).join('; ')}). No file means no cases, too few cases, a misspelt key, or keys out of order; the "breakdown" in the view one level up gives the true count. Cross-tab addresses take the two field names in ASCII order.</p><p>Guide for AI tools: <a href="${SITE}llms.txt">${SITE}llms.txt</a>. All filter keys: <a href="${API}filters/index.json">${API}filters/index.json</a>. Website: <a href="${SITE}">${SITE}</a>.</p></body></html>\n`, 'guide');
   manifest.files = files + 1; emit('api/v1/manifest.json', { ...manifest, bytes, by_kind: tally }, 'index');
   return { levels };
 }

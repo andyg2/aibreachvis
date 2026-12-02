@@ -18,11 +18,12 @@ let problems = 0; const seen = {};
 const bad = (kind, msg) => { problems++; seen[kind] = (seen[kind] ?? 0) + 1; if (seen[kind] <= 5) console.log(`  PROBLEM [${kind}] ${msg}`); };
 
 // --- independent derivation of each case's filter keys ---
-const slug = (v) => String(v).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'blank';
+const slug = (v) => String(v).toLowerCase().normalize('NFKD').replace(/[^a-z0-9._]+/g, '-').replace(/^[-.]+|[-.]+$/g, '') || 'blank';
 const q = (d) => `${d.slice(0, 4)}-q${Math.ceil(Number(d.slice(5, 7)) / 3)}`;
 const dangerBand = (v) => (typeof v !== 'number' ? null : v < 25 ? 'low' : v < 50 ? 'moderate' : v < 75 ? 'high' : 'very-high');
 const delayBand = (v) => (typeof v !== 'number' ? null : v <= 7 ? 'within-a-week' : v <= 30 ? 'within-a-month' : v <= 91 ? 'within-three-months' : 'over-three-months');
-const filterFields = corpus.fields.filter((f) => f.kind !== 'number').map((f) => f.key);
+const apiCfg = JSON.parse(readFileSync(resolve('schema', 'api.json'), 'utf8'));
+const filterFields = corpus.fields.filter((f) => f.kind !== 'number' && !(apiCfg.exclude_fields ?? []).includes(f.key)).map((f) => f.key);
 const caseKeys = cases.map((c) => {
   const out = new Set();
   for (const f of filterFields) for (const v of [].concat(c[f] ?? [])) if (v !== '' && v !== null) out.add(`${f}.${slug(v)}`);
@@ -88,6 +89,9 @@ for (const p of all) {
           for (const [k, u] of Object.entries(j.narrower.urls)) { if (u !== `${API}view/${[...ks, k].sort(ascii).join('/')}.json`) bad('narrower', `${rel}: wrong address for ${k}`); checkUrl(u, p); }
         } else for (const k of expect) checkUrl(`${API}view/${[...ks, k].sort(ascii).join('/')}.json`, p);
       }
+      // no_value: cases among the matches with nothing recorded for a field.
+      for (const [f, n] of Object.entries(j.no_value ?? {})) { const real = want.filter((i) => ![...caseKeys[i]].some((k) => k.startsWith(`${f}.`))).length; if (real !== n) bad('no_value', `${rel}: ${f} says ${n}, corpus gives ${real}`); }
+      if (!j.no_value) bad('no_value', `${rel}: no_value missing`);
       for (const u of j.broader) checkUrl(u, p);
       if (j.broader.length !== ks.length) bad('broader', `${rel}: ${j.broader.length} broader links for ${ks.length} filters`);
       // Statistics on a sample (all shallow views, one in 40 of the rest).
