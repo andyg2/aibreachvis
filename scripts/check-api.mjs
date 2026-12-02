@@ -74,8 +74,8 @@ for (const p of all) {
       const fresh = {}; for (const i of want) for (const k of caseKeys[i]) fresh[k] = (fresh[k] ?? 0) + 1;
       const listed = new Set();
       for (const [f, vals] of Object.entries(j.breakdown)) for (const [v, n] of Object.entries(vals)) { const k = `${f}.${v}`; listed.add(k); if (fresh[k] !== n) bad('breakdown', `${rel}: ${k} says ${n}, corpus gives ${fresh[k] ?? 0}`); }
-      const covered = j.breakdown_covers ? new Set(Object.keys(j.breakdown)) : null;
-      for (const k of Object.keys(fresh)) if (!listed.has(k) && (!covered || covered.has(k.split('.')[0]))) { if (!covered) bad('breakdown', `${rel}: ${k} (${fresh[k]}) missing from breakdown`); }
+      const covered = j.slim ? new Set(apiCfg.core_fields) : null;
+      for (const k of Object.keys(fresh)) if (!listed.has(k) && (!covered || covered.has(k.split('.')[0]))) { bad('breakdown', `${rel}: ${k} (${fresh[k]}) missing from breakdown`); }
       // Narrower views: the rule must hold, and listed addresses must exist.
       if (j.narrower.available) {
         const min = j.narrower.min_cases;
@@ -93,6 +93,9 @@ for (const p of all) {
       for (const [f, n] of Object.entries(j.no_value ?? {})) { const real = want.filter((i) => ![...caseKeys[i]].some((k) => k.startsWith(`${f}.`))).length; if (real !== n) bad('no_value', `${rel}: ${f} says ${n}, corpus gives ${real}`); }
       if (!j.no_value) bad('no_value', `${rel}: no_value missing`);
       for (const u of j.broader) checkUrl(u, p);
+      checkUrl(j.how_to_read, p); checkUrl(j.guide, p); if (j.narrower.all_keys) checkUrl(j.narrower.all_keys, p);
+      // Slim views must say so, and may not carry titles; full views must carry them.
+      if (j.slim ? j.cases.some((x) => 'title' in x) : j.cases.some((x) => !x.title)) bad('slim', `${rel}: case titles do not match the slim flag`);
       if (j.broader.length !== ks.length) bad('broader', `${rel}: ${j.broader.length} broader links for ${ks.length} filters`);
       // Statistics on a sample (all shallow views, one in 40 of the rest).
       if (ks.length <= 1 || views % 40 === 0) {
@@ -136,6 +139,10 @@ for (const f of fieldsIdx.filter_fields) {
   for (const v of fj.values) { keyTotal++; if (v.cases !== sets.get(v.key)?.size) bad('fields', `${v.key}: says ${v.cases}, corpus gives ${sets.get(v.key)?.size ?? 0}`); if (v.url !== `${API}view/${v.key}.json`) bad('fields', `${v.key}: wrong address`); }
 }
 if (keyTotal !== allKeys.length) bad('fields', `field files list ${keyTotal} keys, expected ${allKeys.length}`);
+const flt = JSON.parse(readFileSync(join(DIR, 'api', 'v1', 'filters', 'index.json'), 'utf8'));
+const fltKeys = Object.entries(flt.keys).flatMap(([f, vals]) => Object.entries(vals).map(([v, n]) => [`${f}.${v}`, n]));
+if (fltKeys.length !== allKeys.length) bad('filters', `key list has ${fltKeys.length} keys, expected ${allKeys.length}`);
+for (const [k, n] of fltKeys) if (sets.get(k)?.size !== n) bad('filters', `${k}: says ${n}`);
 for (const grain of ['month', 'quarter']) { const s = JSON.parse(readFileSync(join(DIR, 'api', 'v1', 'series', grain, 'category.json'), 'utf8')); if (s.all_cases.reduce((a, b) => a + b, 0) !== cases.filter((c) => c.disclosed).length) bad('series', `${grain}/category totals do not add up`); for (const r of s.series) if (r.counts.reduce((a, b) => a + b, 0) !== sets.get(r.key).size) bad('series', `${grain} ${r.key} does not add up`); }
 const xt = JSON.parse(readFileSync(join(DIR, 'api', 'v1', 'crosstab', 'category', 'setting.json'), 'utf8'));
 xt.rows.forEach((r, i) => xt.columns.forEach((c, j) => { if (xt.counts[i][j] !== match([r.key, c.key]).length) bad('crosstab', `${r.key} x ${c.key}`); }));

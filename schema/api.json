@@ -1,13 +1,12 @@
 {
-  "about": "Settings for the static data service built by pipeline/build-api.mjs. min_cases[n] is the smallest number of matching cases a combination of n filters needs before it gets its own file (0 switches that depth off; thresholds may not fall as depth grows). explicit_urls_to_depth: views with up to this many filters list the full address of every narrower view. core_fields: the fields whose breakdown is kept in views at the deepest level, which are slimmed down to save space. exclude_fields: fields not offered as filters (free text with a long tail of one-off values).",
+  "about": "Settings for the static data service built by pipeline/build-api.mjs. min_cases[n] is the smallest number of matching cases a combination of n filters needs before it gets its own file (0 switches that depth off; thresholds may not fall as depth grows). For 3 filters it can be \"auto\": the lowest of auto_candidates that keeps the whole service within size_budget_mb (GitHub Pages documents a 1 GB limit for a published site; the budget leaves headroom). core_fields: the fields whose breakdown is kept in views at the slim deepest level. exclude_fields: fields not offered as filters (free text with a long tail of one-off values).",
   "site_url": "https://andyg2.github.io/aibreachvis/",
   "min_cases": {
     "2": 1,
-    "3": 5,
+    "3": "auto",
     "4": 0,
     "5": 0
   },
-  "explicit_urls_to_depth": 2,
   "core_fields": [
     "category",
     "outcome_status",
@@ -25,5 +24,17 @@
   ],
   "exclude_fields": [
     "records_unit"
+  ],
+  "size_budget_mb": 850,
+  "auto_candidates": [
+    3,
+    4,
+    5,
+    6,
+    8,
+    10,
+    15,
+    20,
+    30
   ]
 }
