@@ -31,8 +31,6 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "ajv": "^8.20.0",
-    "gh-pages": "^6.3.0",
     "jsdom": "^31.0.1",
     "playwright-core": "^1.65.2",
     "typescript": "^7.0.2",

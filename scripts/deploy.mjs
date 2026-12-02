@@ -2,9 +2,10 @@
 // The data is not in the main branch, so the build always happens on this machine:
 //   npm run deploy      = compile data, type-check, build, then publish
 // Usage: node scripts/deploy.mjs [--dry]
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { execSync } from 'node:child_process';
-import ghpages from 'gh-pages';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, execSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const dry = process.argv.includes('--dry');
 if (!existsSync('dist/index.html') || !existsSync('dist/data/corpus.json')) { console.error('dist/ is missing or has no data. Run "npm run build" first.'); process.exit(1); }
@@ -20,9 +21,18 @@ const dirty = execSync('git status --porcelain').toString().trim() ? ' (with unc
 const message = `Publish site: ${counts.cases} cases, ${counts.source_documents} sources, corpus ${corpus.meta.corpus_version}, fields ${corpus.meta.fields_version}, code ${sha}${dirty}`;
 console.log(message);
 if (dry) { console.log('Dry run: nothing published.'); process.exit(0); }
-ghpages.publish('dist', { branch: 'gh-pages', dotfiles: true, message, history: false }, (err) => {
-  if (err) { console.error(err); process.exit(1); }
-  let url = '';
-  try { url = execSync('gh api repos/{owner}/{repo}/pages --jq .html_url', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* Pages not enabled yet */ }
-  console.log(`Published.${url ? ` Live at ${url} (allow a minute or two).` : ' Enable GitHub Pages for the gh-pages branch to make it live.'}`);
-});
+// Build a one-commit repository from dist/ and force-push it as gh-pages. Files are added with
+// --force because ignore rules (the project's and the machine-wide ones) would otherwise drop data/.
+const tmp = mkdtempSync(join(tmpdir(), 'aibreachvis-pages-'));
+cpSync('dist', tmp, { recursive: true });
+const remote = execSync('git remote get-url origin').toString().trim();
+const git = (args) => execFileSync('git', args, { cwd: tmp, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+try {
+  git(['init', '-q', '-b', 'gh-pages']);
+  git(['add', '--all', '--force']);
+  git(['-c', `user.name=${execSync('git config user.name').toString().trim()}`, '-c', `user.email=${execSync('git config user.email').toString().trim()}`, 'commit', '-q', '-m', message]);
+  git(['push', '-q', '--force', remote, 'gh-pages']);
+} finally { rmSync(tmp, { recursive: true, force: true }); }
+let url = '';
+try { url = execSync('gh api repos/{owner}/{repo}/pages --jq .html_url', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* Pages not enabled yet */ }
+console.log(`Published.${url ? ` Live at ${url} (allow a minute or two).` : ' Enable GitHub Pages for the gh-pages branch to make it live.'}`);
