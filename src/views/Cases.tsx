@@ -8,6 +8,7 @@ import { axis, baseOption } from '../lib/theme';
 import type { Case, Field } from '../lib/types';
 import { CONTACT, CONTACT_EMAIL } from '../lib/contact';
 import { downloadCsv } from '../lib/export';
+import { buildCaseDoc, exportName, saveBlob, toJson, toMarkdown, toPdf } from '../lib/caseExport';
 
 type SortKey = 'disclosed' | 'title' | 'lab' | 'category' | 'outcome_status' | 'complexity' | 'harm_realised' | 'danger_score' | 'lag_activity_to_disclosure';
 
@@ -69,6 +70,7 @@ function FieldRow({ f, c }: { f: Field; c: Case }) {
 export function CaseDetail({ id }: { id: string }) {
   const { all, fields, scoring, palette: p, corpus } = useStore();
   const c = all.find((x) => x.id === id);
+  const [making, setMaking] = useState(false);
   const related = useMemo(() => {
     if (!c) return [];
     const tech = new Set((c.techniques as string[] | undefined) ?? []);
@@ -82,6 +84,12 @@ export function CaseDetail({ id }: { id: string }) {
   }, [c, all]);
   if (!c) return <Empty>That case is not in the corpus. <a href="#/cases">See all cases</a>.</Empty>;
   const bd = breakdown(c, scoring);
+  // The same page as a file, made here in the browser: Markdown, PDF or JSON.
+  const save = async (kind: 'md' | 'pdf' | 'json') => {
+    const doc = buildCaseDoc(c, { corpus, fields, scoring, related, pageUrl: window.location.href });
+    if (kind === 'pdf') { setMaking(true); try { saveBlob(await toPdf(doc), exportName(c.id, 'pdf')); } finally { setMaking(false); } return; }
+    saveBlob(new Blob([kind === 'md' ? toMarkdown(doc) : toJson(doc)], { type: kind === 'md' ? 'text/markdown;charset=utf-8' : 'application/json' }), exportName(c.id, kind));
+  };
   const groups = [...new Set(corpus.fields.map((f) => f.group))];
   const bar = {
     ...baseOption(p),
@@ -93,7 +101,15 @@ export function CaseDetail({ id }: { id: string }) {
   };
   return (
     <article className="case">
-      <a className="back" href="#/cases" onClick={(e) => { if (window.history.length > 1) { e.preventDefault(); window.history.back(); } }}>← Back</a>
+      <div className="case-top">
+        <a className="back" href="#/cases" onClick={(e) => { if (window.history.length > 1) { e.preventDefault(); window.history.back(); } }}>← Back</a>
+        <nav className="case-formats" aria-label="This page in other formats">
+          <span>This page as</span>
+          <a href="#markdown" onClick={(e) => { e.preventDefault(); save('md'); }} title="Download this page as a Markdown file">Markdown</a>
+          <a href="#pdf" onClick={(e) => { e.preventDefault(); if (!making) save('pdf'); }} title="Download this page as a PDF" aria-busy={making}>{making ? 'Making PDF...' : 'PDF'}</a>
+          <a href="#json" onClick={(e) => { e.preventDefault(); save('json'); }} title="Download this case as a JSON data file">JSON</a>
+        </nav>
+      </div>
       <h2>{c.title}</h2>
       <p className="case-meta">{c.lab} · {c.model} · reported {fmtDate(c.disclosed)}</p>
       <p className="lede">{c.summary}</p>

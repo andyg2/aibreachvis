@@ -129,3 +129,9 @@ code.cmd { background: var(--wash); border-radius: 4px; padding: 1px 6px; font-s
 pre.log { background: var(--wash); border-radius: 8px; padding: 10px 12px; font-size: 12px; max-height: 320px; overflow: auto; white-space: pre-wrap; }
 button:disabled { opacity: 0.5; cursor: default; }
 footer { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+
+/* Case page: back link on the left, the page in other formats on the right. */
+.case-top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+.case-formats { display: flex; gap: 12px; align-items: baseline; font-size: 13px; }
+.case-formats span { color: var(--muted); }
+.case-formats a { font-weight: 600; }
