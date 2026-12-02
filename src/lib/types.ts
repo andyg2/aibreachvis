@@ -42,6 +42,8 @@ export interface Corpus {
     title: string; generated_on: string; corpus_version: string; fields_version: string;
     counts: { cases: number; assessed: number; source_documents: number; source_citations: number; scraped: number; local_cases: number };
     upstream: { name: string; author: string; url: string; licence: string; licence_url: string; version: string | null; snapshot: string | null };
+    datasets: { id: string; name: string; by: string; url: string; licence: string; licence_url: string; use: string; cases: number; version?: string | null; snapshot?: string | null }[];
+    publishers: number;
     changes: string; licence: string;
   };
   fields: Field[]; scoring: Scoring; cases: Case[]; sources: SourceDoc[];

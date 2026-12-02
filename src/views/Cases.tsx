@@ -220,20 +220,47 @@ export function Sources() {
 export function About() {
   const { corpus } = useStore();
   const m = corpus.meta; const groups = [...new Set(corpus.fields.map((f) => f.group))];
-  const origin = { upstream: 'From the upstream tracker', derived: 'Computed', assessed: 'Our assessment' } as const;
+  const origin = { upstream: 'From the case record', derived: 'Computed', assessed: 'Our assessment' } as const;
   return (
     <div className="about">
       <section className="panel">
         <h3>What this is</h3>
         <p>An interactive view of publicly reported cases in which an AI agent acted beyond its instructions or authorised limits: reaching systems it was not meant to, getting past technical restrictions, publishing without permission, or going against an explicit instruction in a way that had an effect.</p>
-        <p>The case records come from the <a href={m.upstream.url} target="_blank" rel="noreferrer noopener">{m.upstream.name}</a> by {m.upstream.author} (dataset {m.upstream.version}, snapshot {m.upstream.snapshot}), licensed <a href={m.upstream.licence_url} target="_blank" rel="noreferrer noopener">{m.upstream.licence}</a>. Its wording is unchanged. {m.counts.local_cases > 0 && <>A further {m.counts.local_cases} cases were added by this project from other reports, many of them found through the <a href="https://incidentdatabase.ai/" target="_blank" rel="noreferrer noopener">AI Incident Database</a>; these are written in our own words, are marked "Added by this project", and have not been through the upstream tracker's review. </>}On top of each record this project adds fields of two kinds: values computed from the record (such as days from event to public report), and assessed fields (such as complexity, techniques and harm) based on re-reading the cited sources.</p>
+        <p>The cases are drawn from public datasets and from reports found by this project's own daily search of developer, evaluator, government and press sources; every dataset used is credited below with its licence. A case is included only when the account is corroborated to a reasonable degree: confirmed at least in part by the developer, the affected organisation, a government body or an evaluator, or backed by public records someone independent has checked. On top of each record this project adds fields of two kinds: values computed from the record (such as days from event to public report), and assessed fields (such as complexity, techniques and harm) based on re-reading the cited sources.</p>
         <p><b>Read it with care.</b> The record counts what gets disclosed, not what happens. Developers and evaluators that publish more appear more often, so counts per company are not a safety ranking. Assessed fields are judgements made from limited public text, each with a stated confidence; they are not statements by the sources or by the upstream author. The danger score is a composite of those judgements with adjustable weights, not a measurement.</p>
       </section>
       <section className="panel">
         <h3>The corpus</h3>
         <p>{m.counts.cases} cases, {m.counts.source_documents} source documents ({m.counts.scraped} re-read automatically), built {m.generated_on}. Corpus version {m.corpus_version}, field definitions {m.fields_version}.</p>
         <p className="downloads"><a className="button" href="data/corpus.json" download>Download JSON</a><a className="button" href="data/corpus.csv" download>Download CSV</a><a className="button" href="data/LICENSE.txt" target="_blank" rel="noreferrer">Licence and attribution</a></p>
-        <p className="note">Licensed CC BY 4.0. Credit the AI Overreach Tracker (Benjamin Strick) for its case records and say what you changed. Cases added by this project that were found through the AI Incident Database (Responsible AI Collaborative) carry its incident number. Third-party reports and archived copies are not included and stay with their owners. When using a claim, cite the linked primary source.</p>
+      </section>
+      <section className="panel">
+        <h3>Sources, licences and credits</h3>
+        <p>Every case page says where its record comes from and links to the reports it rests on.</p>
+        <div className="table-wrap">
+          <table className="data">
+            <thead><tr><th>Source</th><th>How it is used here</th><th className="num">Cases</th><th>Licence</th></tr></thead>
+            <tbody>
+              {m.datasets.map((d) => (
+                <tr key={d.id}>
+                  <td><a href={d.url} target="_blank" rel="noreferrer noopener">{d.name}</a><div className="sub">{d.by}{d.version ? `. Dataset ${d.version}` : ''}{d.snapshot ? `, snapshot ${d.snapshot}` : ''}</div></td>
+                  <td>{d.use}</td><td className="num">{d.cases}</td>
+                  <td className="nowrap"><a href={d.licence_url} target="_blank" rel="noreferrer noopener">{d.licence}</a></td>
+                </tr>))}
+              <tr>
+                <td><a href="#/sources">Reports and statements</a><div className="sub">{m.counts.source_documents} documents from {m.publishers} publishers</div></td>
+                <td>Published by developers, evaluators, government bodies, affected organisations and the press. Linked from each case as its evidence; not copied or redistributed here.</td><td className="num">{m.counts.cases}</td>
+                <td>Owned by their publishers</td>
+              </tr>
+              <tr>
+                <td>This project's own work<div className="sub">AI Breach Vis</div></td>
+                <td>Assessed and computed fields on every case, the danger score, and the summaries of cases this project added.</td><td className="num">{m.counts.cases}</td>
+                <td className="nowrap"><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer noopener">CC BY 4.0</a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="note">If you reuse the corpus, credit AI Breach Vis and the datasets above for the cases that come from them, and say what you changed. When using a claim, cite the case's linked primary source. The same credits are in the <a href="data/LICENSE.txt" target="_blank" rel="noreferrer">licence file</a> that travels with the downloads.</p>
       </section>
       <section className="panel">
         <h3>Get in touch</h3>

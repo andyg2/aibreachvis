@@ -1,0 +1,25 @@
+{
+  "about": "Datasets this corpus draws on, with their licences. The About page, the footer count and LICENSE.txt are built from this list. Add an entry whenever a new dataset is used. 'match' says which cases count against it: origin (upstream) or found_via (the name stored on a case).",
+  "datasets": [
+    {
+      "id": "ai-overreach-tracker",
+      "name": "AI Overreach Tracker",
+      "by": "Benjamin Strick",
+      "url": "https://benjaminstrick.com/ai-overreach-tracker/",
+      "licence": "CC BY 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "use": "Case records taken as published; wording unchanged. This project adds its own assessed and computed fields alongside.",
+      "match": { "origin": "upstream" }
+    },
+    {
+      "id": "ai-incident-database",
+      "name": "AI Incident Database",
+      "by": "Responsible AI Collaborative",
+      "url": "https://incidentdatabase.ai/",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "use": "Used to find incidents and their linked reports. Cases found this way are written in this project's own words from those reports and carry the database's incident number. None of the database's text is reproduced.",
+      "match": { "found_via": "AI Incident Database" }
+    }
+  ]
+}

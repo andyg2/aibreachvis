@@ -85,6 +85,8 @@ for (const c of out) for (const s of c.sources) {
 const sources = [...docs.values()].sort((a, b) => b.case_ids.length - a.case_ids.length);
 
 const pkg = readJson(join(ROOT, 'package.json'));
+// Datasets drawn on, each with its licence and the number of cases it accounts for.
+const datasets = readJson(join(ROOT, 'schema', 'datasets.json')).datasets.map(({ match, ...d }) => ({ ...d, ...(d.id === 'ai-overreach-tracker' ? { version: upstreamMeta.version, snapshot: upstreamMeta.snapshot } : {}), cases: out.filter((c) => (match.origin ? c.origin === match.origin : c.found_via?.name === match.found_via)).length }));
 const corpus = {
   meta: {
     title: 'AI Breach Vis corpus',
@@ -93,6 +95,8 @@ const corpus = {
     fields_version: registry.version,
     counts: { cases: out.length, assessed: out.filter((c) => c.assessed).length, source_documents: sources.length, source_citations: out.reduce((n, c) => n + c.source_count, 0), scraped: sources.filter((s) => s.scraped).length, local_cases: out.filter((c) => c.origin === 'local').length },
     upstream: upstreamMeta,
+    datasets,
+    publishers: new Set(sources.map((s) => s.publisher).filter(Boolean)).size,
     changes: 'Adds fields marked "assessed" (our own reading of the cited sources) and "derived" (computed) to each upstream case. Upstream wording is unchanged. Assessed fields are judgements, not statements by the upstream author or the sources. Cases marked as added by this project are not in the upstream tracker: they were written by this project from the cited reports, in its own words, and where one was found through the AI Incident Database the incident number is given.',
     licence: 'CC BY 4.0',
     dedupe: dedupe ? dedupe.totals : null,
@@ -110,7 +114,22 @@ const cols = ['id', 'title', 'disclosed', 'discovered', 'activity_start', 'activ
 const cell = (v) => { const s = v === null || v === undefined ? '' : Array.isArray(v) ? v.join('; ') : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const csv = [cols.join(','), ...out.map((c) => cols.map((k) => cell(k === 'source_urls' ? c.sources.map((s) => s.url) : c[k])).join(','))].join('\n');
 writeText(join(P.out, 'corpus.csv'), '﻿' + csv + '\n');
-writeText(join(P.out, 'LICENSE.txt'), `Corpus licence: Creative Commons Attribution 4.0 International (CC BY 4.0)\nhttps://creativecommons.org/licenses/by/4.0/\n\nBased on: ${upstreamMeta.name}, ${upstreamMeta.author}, dataset ${upstreamMeta.version ?? '(version not recorded)'}${upstreamMeta.snapshot ? `, snapshot ${upstreamMeta.snapshot}` : ''}, CC BY 4.0.\n${upstreamMeta.url}\n\nChanges made: ${corpus.meta.changes}\n\nCases added by this project (origin "local") are this project's own summaries of the cited reports. Some were found through the AI Incident Database (Responsible AI Collaborative, https://incidentdatabase.ai/, database shared under CC BY-SA 4.0); its incident number is given on each such case. No text from that database is reproduced here.\n\nThird-party reports, quotations and archived source copies are not included and remain the property of their owners. When using a claim, identify the case and cite its linked primary source.\n`);
+writeText(join(P.out, 'LICENSE.txt'), [
+  'AI Breach Vis corpus: licence and credits',
+  '',
+  'This project\'s own work (assessed and computed fields, and the cases it added) is licensed',
+  'Creative Commons Attribution 4.0 International (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/',
+  '',
+  'Datasets this corpus draws on:',
+  ...datasets.flatMap((d) => ['', `- ${d.name}, ${d.by}${d.version ? `, dataset ${d.version}` : ''}${d.snapshot ? `, snapshot ${d.snapshot}` : ''}`, `  ${d.url}`, `  Licence: ${d.licence} (${d.licence_url})`, `  Cases: ${d.cases}. ${d.use}`]),
+  '',
+  `Changes made: ${corpus.meta.changes}`,
+  '',
+  `Reports and statements: each case links to the reports it rests on (${sources.length} documents from ${corpus.meta.publishers} publishers). These, with any quotations and archived copies, are not included here and remain the property of their owners. When using a claim, identify the case and cite its linked primary source.`,
+  '',
+  'If you reuse this corpus, credit AI Breach Vis and the datasets above for the cases that come from them (each case says where its record is from), and say what you changed.',
+  '',
+].join('\n'));
 
 // Local-only status for the Pipeline page. The deploy step removes it before publishing.
 writeJson(join(P.out, 'pipeline.json'), pipelineStatus());
