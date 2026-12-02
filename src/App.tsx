@@ -7,6 +7,8 @@ import { Complexity, Danger } from './views/Danger';
 import { Explore, Overview, Speed, Trends } from './views/Overview';
 import { Space } from './views/Space';
 
+import { CONTACT } from './lib/contact';
+
 const NAV = [
   ['overview', 'Overview'], ['trends', 'Trends'], ['complexity', 'Complexity'], ['danger', 'Danger'], ['speed', 'Speed of reporting'],
   ['explore', 'Compare'], ['3d', '3D'], ['cases', 'Cases'], ['sources', 'Sources'], ['about', 'About'],
@@ -90,7 +92,7 @@ function Shell() {
       {!isCase && !['about'].includes(route.path) && <FilterBar />}
       <main>{view}</main>
       <footer>
-        Case records: <a href={m.upstream.url} target="_blank" rel="noreferrer noopener">{m.upstream.name}</a>, {m.upstream.author}, dataset {m.upstream.version}, {m.upstream.licence}. Assessed and computed fields added by this project; see <a href="#/about">About</a>. Built {m.generated_on}.
+        Case records: <a href={m.upstream.url} target="_blank" rel="noreferrer noopener">{m.upstream.name}</a>, {m.upstream.author}, dataset {m.upstream.version}, {m.upstream.licence}. Assessed and computed fields added by this project; see <a href="#/about">About</a>. Built {m.generated_on}. New information, a correction, or just hello: <a href={CONTACT}>get in touch</a>.
       </footer>
     </div>
   );

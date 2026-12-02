@@ -6,6 +6,7 @@ import { breakdown } from '../lib/score';
 import { go, useStore } from '../lib/store';
 import { axis, baseOption } from '../lib/theme';
 import type { Case, Field } from '../lib/types';
+import { CONTACT, CONTACT_EMAIL } from '../lib/contact';
 
 type SortKey = 'disclosed' | 'title' | 'lab' | 'category' | 'outcome_status' | 'complexity' | 'harm_realised' | 'danger_score' | 'lag_activity_to_disclosure';
 
@@ -232,6 +233,10 @@ export function About() {
         <p>{m.counts.cases} cases, {m.counts.source_documents} source documents ({m.counts.scraped} re-read automatically), built {m.generated_on}. Corpus version {m.corpus_version}, field definitions {m.fields_version}.</p>
         <p className="downloads"><a className="button" href="data/corpus.json" download>Download JSON</a><a className="button" href="data/corpus.csv" download>Download CSV</a><a className="button" href="data/LICENSE.txt" target="_blank" rel="noreferrer">Licence and attribution</a></p>
         <p className="note">Licensed CC BY 4.0. Credit the AI Overreach Tracker (Benjamin Strick) for the case records and say what you changed. Third-party reports and archived copies are not included and stay with their owners. When using a claim, cite the linked primary source.</p>
+      </section>
+      <section className="panel">
+        <h3>Get in touch</h3>
+        <p>Know of a case that is missing, a new source for one that is here, or something we have got wrong? Or just want to say hello? Email <a href={CONTACT}>{CONTACT_EMAIL}</a>. For a correction, please include the case title and a link to the source that supports it.</p>
       </section>
       <section className="panel">
         <h3>How the danger score works</h3>
