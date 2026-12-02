@@ -58,4 +58,7 @@ export default defineConfig({
   base: './',
   plugins: [react(), pipelineApi()],
   build: { chunkSizeWarningLimit: 1500 },
+  // The scraped pages under data/ are not part of the app: do not scan them for imports or watch them.
+  optimizeDeps: { entries: ['index.html'] },
+  server: { watch: { ignored: ['**/data/**', '!**/public/data/**'] } },
 });

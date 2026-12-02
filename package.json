@@ -21,7 +21,8 @@
     "data:discover": "node pipeline/discover.mjs",
     "data:inbox": "node pipeline/inbox.mjs",
     "data:watch": "node pipeline/watch-add.mjs",
-    "data:daily": "node pipeline/sync-upstream.mjs && node pipeline/discover.mjs && node pipeline/compile.mjs"
+    "data:daily": "node pipeline/file-manual.mjs && node pipeline/sync-upstream.mjs && node pipeline/discover.mjs && node pipeline/compile.mjs",
+    "data:file": "node pipeline/file-manual.mjs"
   },
   "dependencies": {
     "3d-force-graph": "^1.80.3",
