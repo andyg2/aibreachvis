@@ -7,8 +7,8 @@
 // that changed are uploaded.
 // Usage: node scripts/deploy.mjs [--dry] [--no-wait]
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { execFileSync, execSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { execFileSync, execSync, spawn } from 'node:child_process';
+import { join, resolve } from 'node:path';
 
 const dry = process.argv.includes('--dry');
 if (!existsSync('dist/index.html') || !existsSync('dist/data/corpus.json')) { console.error('dist/ is missing or has no data. Run "npm run build" first.'); process.exit(1); }
@@ -42,14 +42,28 @@ if (!existsSync(store)) {
 }
 // Store files byte for byte, ignore no file, and cope with a very large number of them.
 for (const [k, v] of [['core.autocrlf', 'false'], ['core.safecrlf', 'false'], ['core.excludesFile', ''], ['core.fsmonitor', 'false'], ['core.untrackedCache', 'false'], ['core.longpaths', 'true'], ['gc.auto', '0'], ['pack.threads', '0'], ['http.postBuffer', '524288000']]) git(['config', k, v]);
-git(['add', '--all', '--force', '.']);
-try { git(['rm', '-q', '--cached', '--ignore-unmatch', 'data/pipeline.json']); } catch { /* not tracked */ }
-lap('files indexed');
-const treeId = git(['write-tree']);
-const commit = git(['-c', `user.name=${name}`, '-c', `user.email=${email}`, 'commit-tree', treeId, '-m', message]);
+// Hand every file straight to git as one stream. This is many times faster than "git add" for a
+// very large number of small files, and the result is a single commit with no parent.
+const skip = new Set(['data/pipeline.json']);
+const list = [];
+(function walk(dir, rel) { for (const e of readdirSync(dir, { withFileTypes: true })) { const r = rel ? `${rel}/${e.name}` : e.name; if (e.isDirectory()) walk(join(dir, e.name), r); else if (!skip.has(r)) list.push(r); } })(tree, '');
+const fi = spawn('git', [`--git-dir=${store}`, 'fast-import', '--quiet', '--force', '--date-format=now'], { stdio: ['pipe', 'inherit', 'inherit'] });
+const done = new Promise((ok, fail) => fi.on('exit', (code) => (code === 0 ? ok() : fail(new Error(`git fast-import exited ${code}`)))));
+const put = (chunk) => new Promise((ok) => { if (fi.stdin.write(chunk)) ok(); else fi.stdin.once('drain', ok); });
+const msg = Buffer.from(message);
+await put(`commit refs/heads/gh-pages-next\ncommitter ${name} <${email}> now\ndata ${msg.length}\n`); await put(msg); await put('\n');
+for (const r of list) {
+  if (/[\n"]/.test(r)) throw new Error(`Unsupported file name: ${r}`);
+  const body = readFileSync(join(tree, r));
+  await put(`M 100644 inline ${r}\ndata ${body.length}\n`); await put(body); await put('\n');
+}
+fi.stdin.end();
+await done;
+const commit = git(['rev-parse', 'refs/heads/gh-pages-next']);
+const fileCount = list.length;
 let previous = ''; try { previous = git(['rev-parse', '--verify', '-q', 'refs/heads/gh-pages']); } catch { /* first publish from this store */ }
 git(['update-ref', 'refs/heads/gh-pages', commit]);
-const fileCount = Number(git(['ls-tree', '-r', '--name-only', commit]).split('\n').length);
+git(['update-ref', '-d', 'refs/heads/gh-pages-next']);
 lap(`commit made: ${fileCount.toLocaleString('en-GB')} files`);
 execFileSync('git', [`--git-dir=${store}`, 'push', '--force', '--quiet', remote, 'refs/heads/gh-pages:refs/heads/gh-pages'], { stdio: ['ignore', 'inherit', 'inherit'] });
 lap('uploaded');

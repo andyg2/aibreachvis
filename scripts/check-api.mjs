@@ -42,17 +42,19 @@ const all = [];
 (function walk(d) { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p); else all.push(p); } })(join(DIR, 'api'));
 all.push(join(DIR, 'llms.txt'), join(DIR, 'llms-full.txt'), join(DIR, '404.html'));
 const exists = new Set(all.map((p) => p.toLowerCase())); for (const extra of ['index.html', 'data/corpus.json', 'data/corpus.csv', 'data/LICENSE.txt']) exists.add(join(DIR, extra).toLowerCase());
+const big = []; const BIG = 40000;
 let bytes = 0; let views = 0; let linksChecked = 0; const perDepth = {}; let statSampled = 0;
 const viewRoot = join(DIR, 'api', 'v1', 'view');
 const checkUrl = (u, from) => { if (u !== SITE && u.endsWith('/')) return; /* an address prefix quoted in a rule, not a link */ const f = urlToFile(u); if (!f) return; linksChecked++; if (!exists.has(f.toLowerCase())) bad('dead link', `${u}  (in ${relative(DIR, from)})`); };
 
 for (const p of all) {
   const text = readFileSync(p, 'utf8'); bytes += Buffer.byteLength(text);
+  if (text.length > BIG && !/llms-full\.txt$|corpus\./.test(p)) big.push([text.length, relative(DIR, p).replace(/\\/g, '/')]);
   if (/[\u2013\u2014]/.test(text) && !p.endsWith('.json')) { /* upstream wording may contain them; not ours to change */ }
   if (text.includes('claude.ai') || text.includes('C:\\\\') || /[A-Z]:\\(xampp|Users)/.test(text)) bad('private', `${relative(DIR, p)} contains a private reference`);
   if (p.endsWith('.json')) {
     let j; try { j = JSON.parse(text); } catch (e) { bad('json', `${relative(DIR, p)}: ${e.message}`); continue; }
-    if (p.startsWith(viewRoot)) {
+    if (p.startsWith(viewRoot) && !(p.endsWith('index.json') && j.narrower && !j.filter)) {
       views++;
       const rel = relative(viewRoot, p).replace(/\\/g, '/').replace(/\.json$/, '');
       const ks = rel === 'all' ? [] : rel.split('/');
@@ -77,7 +79,10 @@ for (const p of all) {
       if (j.narrower.available) {
         const min = j.narrower.min_cases;
         const expect = Object.keys(fresh).filter((k) => !ks.includes(k) && fresh[k] >= min);
-        if (j.narrower.urls) {
+        if (j.narrower.list) {
+          checkUrl(j.narrower.list, p);
+          if (ks.length === 1) { const lf = JSON.parse(readFileSync(urlToFile(j.narrower.list), 'utf8')); const got = lf.narrower.map((x) => x.key).sort().join(','); if (got !== [...expect].sort().join(',')) bad('narrower', `${rel}: list file has ${lf.narrower.length} entries, expected ${expect.length}`); for (const x of lf.narrower) { if (x.cases !== fresh[x.key]) bad('narrower', `${rel}: list count for ${x.key}`); if (x.url !== `${API}view/${[...ks, x.key].sort(ascii).join('/')}.json`) bad('narrower', `${rel}: list address for ${x.key}`); } }
+        } else if (j.narrower.urls) {
           const got = Object.keys(j.narrower.urls);
           if (got.length !== expect.length) bad('narrower', `${rel}: lists ${got.length} narrower views, expected ${expect.length}`);
           for (const [k, u] of Object.entries(j.narrower.urls)) { if (u !== `${API}view/${[...ks, k].sort(ascii).join('/')}.json`) bad('narrower', `${rel}: wrong address for ${k}`); checkUrl(u, p); }
@@ -119,15 +124,23 @@ for (const [d, n] of Object.entries(expected)) if ((perDepth[d] ?? 0) !== n) bad
 
 // --- other endpoints, spot checks ---
 for (const c of cases) for (const ext of ['json', 'md']) if (!exists.has(join(DIR, 'api', 'v1', 'cases', `${c.id}.${ext}`).toLowerCase())) bad('case file', `${c.id}.${ext} missing`);
-const filters = JSON.parse(readFileSync(join(DIR, 'api', 'v1', 'filters', 'index.json'), 'utf8'));
-if (filters.filters.length !== allKeys.length) bad('filters', `filters index has ${filters.filters.length} keys, expected ${allKeys.length}`);
-for (const f of filters.filters) if (f.cases !== sets.get(f.key)?.size) bad('filters', `${f.key}: says ${f.cases}`);
+const fieldsIdx = JSON.parse(readFileSync(join(DIR, 'api', 'v1', 'fields.json'), 'utf8'));
+let keyTotal = 0;
+for (const f of fieldsIdx.filter_fields) {
+  const fj = JSON.parse(readFileSync(join(DIR, 'api', 'v1', 'fields', `${f.field}.json`), 'utf8'));
+  if (fj.values.length !== f.values) bad('fields', `${f.field}: index says ${f.values} values, file has ${fj.values.length}`);
+  for (const v of fj.values) { keyTotal++; if (v.cases !== sets.get(v.key)?.size) bad('fields', `${v.key}: says ${v.cases}, corpus gives ${sets.get(v.key)?.size ?? 0}`); if (v.url !== `${API}view/${v.key}.json`) bad('fields', `${v.key}: wrong address`); }
+}
+if (keyTotal !== allKeys.length) bad('fields', `field files list ${keyTotal} keys, expected ${allKeys.length}`);
 for (const grain of ['month', 'quarter']) { const s = JSON.parse(readFileSync(join(DIR, 'api', 'v1', 'series', grain, 'category.json'), 'utf8')); if (s.all_cases.reduce((a, b) => a + b, 0) !== cases.filter((c) => c.disclosed).length) bad('series', `${grain}/category totals do not add up`); for (const r of s.series) if (r.counts.reduce((a, b) => a + b, 0) !== sets.get(r.key).size) bad('series', `${grain} ${r.key} does not add up`); }
 const xt = JSON.parse(readFileSync(join(DIR, 'api', 'v1', 'crosstab', 'category', 'setting.json'), 'utf8'));
 xt.rows.forEach((r, i) => xt.columns.forEach((c, j) => { if (xt.counts[i][j] !== match([r.key, c.key]).length) bad('crosstab', `${r.key} x ${c.key}`); }));
 
 for (const [k, n] of Object.entries(seen)) if (n > 5) console.log(`  ... ${n} problems of kind [${k}] in total`);
 console.log(`Checked ${all.length.toLocaleString('en-GB')} files, ${(bytes / 1048576).toFixed(1)} MB. Views: ${views.toLocaleString('en-GB')} (${Object.entries(perDepth).map(([d, n]) => `${d} filter${d === '1' ? '' : 's'}: ${n.toLocaleString('en-GB')}`).join(', ')}). Links checked: ${linksChecked.toLocaleString('en-GB')}. Statistics re-computed for ${statSampled.toLocaleString('en-GB')} views.`);
+
+big.sort((a, b) => b[0] - a[0]);
+console.log(`Files over ${BIG.toLocaleString('en-GB')} characters (fetch tools may cut these): ${big.length}${big.length ? ` - largest: ${big.slice(0, 6).map(([n, f]) => `${f} (${Math.round(n / 1000)}k)`).join(', ')}` : ''}`);
 
 // --- optional: compare a random sample with the published site ---
 const liveN = Number(arg('live', 0));
