@@ -3,9 +3,9 @@
 # asleep at 3 am it runs as soon as it can afterwards.
 # Remove it with: Unregister-ScheduledTask -TaskName 'AI Breach Vis daily' -Confirm:$false
 $name = 'AI Breach Vis daily'
-$script = Join-Path $PSScriptRoot 'daily.ps1'
-$pwsh = (Get-Command pwsh -ErrorAction SilentlyContinue)?.Source ?? 'powershell.exe'
-$action = New-ScheduledTaskAction -Execute $pwsh -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$script`"" -WorkingDirectory (Split-Path -Parent $PSScriptRoot)
+# Started through a small launcher so no console window flashes up (same pattern as the island-directory task).
+$launcher = Join-Path $PSScriptRoot 'daily.vbs'
+$action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument ('"' + $launcher + '"') -WorkingDirectory (Split-Path -Parent $PSScriptRoot)
 $trigger = New-ScheduledTaskTrigger -Daily -At '3:00AM'
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -WakeToRun -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 2) -MultipleInstances IgnoreNew
 Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings -Description 'Checks the watchlist for new reports of AI systems overstepping and triages them. Does not publish.' -Force | Out-Null
