@@ -15,16 +15,18 @@
     "data:ingest": "node pipeline/ingest.mjs",
     "data:all": "npm run data:fetch && npm run data:extract && npm run data:dedupe && npm run data:packets && npm run data:compile",
     "typecheck": "tsc --noEmit",
-    "build": "npm run data:compile && tsc --noEmit && vite build && npm run data:api",
+    "build": "npm run data:compile && tsc --noEmit && vite build",
     "preview": "vite preview",
-    "deploy": "npm run build && npm run check:api && node scripts/deploy.mjs",
+    "deploy": "npm run build && node scripts/deploy.mjs",
     "data:discover": "node pipeline/discover.mjs",
     "data:inbox": "node pipeline/inbox.mjs",
     "data:watch": "node pipeline/watch-add.mjs",
     "data:daily": "node pipeline/file-manual.mjs && node pipeline/sync-upstream.mjs && node pipeline/discover.mjs && node pipeline/compile.mjs",
     "data:file": "node pipeline/file-manual.mjs",
     "data:api": "node --max-old-space-size=4096 pipeline/build-api.mjs",
-    "check:api": "node --max-old-space-size=4096 scripts/check-api.mjs"
+    "check:api": "node --max-old-space-size=4096 scripts/check-api.mjs",
+    "build:all": "npm run build && npm run data:api && npm run check:api",
+    "check:live": "npm run data:api && node --max-old-space-size=4096 scripts/check-api.mjs --live=500"
   },
   "dependencies": {
     "3d-force-graph": "^1.80.3",

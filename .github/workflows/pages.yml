@@ -1,0 +1,65 @@
+# Publishes the site to GitHub Pages.
+# The small, hand-built part of the site (the app and the corpus files) is pushed to the gh-pages
+# branch from the maintainer's machine. This workflow adds the static data service to it: it
+# generates the per-filter files on GitHub's machine (a few hundred thousand small files), checks
+# them against the corpus, and deploys everything as one archive. Nothing large is ever uploaded.
+name: Publish site
+
+on:
+  workflow_dispatch:
+    inputs:
+      min3:
+        description: Smallest number of cases for a three-filter view to get its own file (blank = setting in schema/api.json)
+        required: false
+        default: ''
+      min4:
+        description: Smallest number of cases for a four-filter view (blank = setting in schema/api.json; 0 = none)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+      - name: Get the site
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: dist
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate the data service
+        run: |
+          rm -rf dist/.git
+          mkdir -p public/data
+          cp dist/data/corpus.json public/data/corpus.json
+          node --max-old-space-size=6144 pipeline/build-api.mjs ${{ inputs.min3 != '' && format('--min3={0}', inputs.min3) || '' }} ${{ inputs.min4 != '' && format('--min4={0}', inputs.min4) || '' }}
+      - name: Check every file against the corpus
+        run: node --max-old-space-size=6144 scripts/check-api.mjs
+      - name: Size of the site
+        run: |
+          echo "Files: $(find dist -type f | wc -l)"
+          du -sh dist
+      - name: Package
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@v4
