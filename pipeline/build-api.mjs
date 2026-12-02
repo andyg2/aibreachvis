@@ -294,7 +294,7 @@ function build() {
     '- `stats`: danger score (0 to 100, default weights), mean complexity (1 to 5), mean harm that resulted (0 to 4) and could have resulted (1 to 5), and the median days from the event (the end of the activity) to the first public report. Means and medians cover only the cases that have the number; `cases_with_both_dates` says how many that is for the delay.',
     '- `by_month`: matching cases by month first reported; months with none are left out.',
     '- `narrower`: whether views with one more filter exist, and the smallest number of cases such a view needs to have a file. At the deepest level there are none: for a further filter, intersect the case ids with the `cases` list of that filter\'s own view. `broader`: the views with one filter fewer.', '',
-    `## The slim level`, '', `Views with ${MAX_DEPTH >= 3 ? MAX_DEPTH : 3} filters are kept small so that many more of them fit. They are marked \`"slim": true\`. In them, \`cases\` has ids, dates and scores but no titles, and \`breakdown\` and \`no_value\` cover only these fields: ${[...CORE].map((k) => `\`${k}\``).join(', ')}. For any other field use a view one level up, or the case files.`, '',
+    `## The slim level`, '', `Views with ${MAX_DEPTH >= 3 ? MAX_DEPTH : 3} filters are kept small so that many more of them fit. They are marked \`"slim": true\`. In them, \`cases\` has ids, dates and scores but no titles, and \`breakdown\` and \`no_value\` cover only these fields: ${[...CORE].map((k) => `\`${k}\``).join(', ')}. For any other field use a view one level up, or the case files. Being slim limits what the view reports, not which filters it can have: any field can be one of the filters in its address.`, '',
     `Guide: ${SITE}llms.txt`, ''].join('\n'), 'guide');
 
   // Entry points.
@@ -315,7 +315,7 @@ function build() {
   const eg1 = keys.find((k) => k.key === 'category.access') ?? keys[0]; const eg2 = keys.find((k) => k.key === 'setting.testing') ?? keys[1]; const eg3 = keys.find((k) => k.key === 'year.2026') ?? keys[2];
   const guide = [
     '# AI Breach Vis', '',
-    `> ${N} publicly reported cases of AI systems acting beyond their instructions or authorised limits (reaching systems they were not meant to, getting past technical restrictions, publishing without permission, going against explicit instructions), each with sources, dates and structured fields, ${fields.length} of which can be used as filters. Everything here is a static file: there is no query endpoint, only addresses to fetch. Built ${m.generated_on}.`, '',
+    `> ${N} publicly reported cases of AI systems acting beyond their instructions or authorised limits (reaching systems they were not meant to, getting past technical restrictions, publishing without permission, going against explicit instructions), each with sources, dates and structured fields. ${fields.length} of the fields can be used as filters. Everything here is a static file: there is no query endpoint, only addresses to fetch. Built ${m.generated_on}.`, '',
     'Read this before using the numbers:', '',
     '- The record counts what gets disclosed, not what happens. Developers and evaluators that publish more appear more often, so counts per company are not a safety ranking.',
     '- A case is included only when the account is corroborated to a reasonable degree (confirmed at least in part by the developer, the affected organisation, a government body or an evaluator, or backed by public records an independent party has checked).',

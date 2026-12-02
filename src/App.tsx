@@ -1,3 +1,4 @@
+import { DataFileLink } from './lib/apiLink';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NONE } from './lib/fields';
 import { StoreProvider, useRoute, useStore } from './lib/store';
@@ -67,6 +68,7 @@ function FilterBar() {
         <div className="filter-row active">
           <b>{cases.length} of {all.length} cases</b>
           {active.map(({ k, v }) => <button key={k + v} className="chip" onClick={() => toggle(k, v)} title="Remove this filter">{fields.get(k).label}: {fields.label(fields.get(k), v)} ×</button>)}
+          <DataFileLink filters={filters} count={cases.length} />
           <button className="ghost" onClick={clear}>Clear all</button>
         </div>
       )}
