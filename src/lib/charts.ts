@@ -105,7 +105,7 @@ export function metricOverTime(cases: Case[], get: Getter, label: string, p: Pal
       legend: { ...baseOption(p).legend, top: 0, left: 0, data: ['Each case', 'Average per period', ...(trend.length ? ['Trend'] : [])] },
       tooltip: { ...baseOption(p).tooltip, trigger: 'item', formatter: (q: any) => (q.seriesName === 'Each case' ? caseTip(q.data.c, `${esc(label)}: <b>${q.data.raw}</b>`) : q.seriesName === 'Average per period' ? `<b>${periodLabel(q.data.pd)}</b><br/>Average ${esc(label.toLowerCase())}: <b>${q.data.value[1]}</b> across ${q.data.n} case${q.data.n === 1 ? '' : 's'}` : `Trend: ${reg && reg.slope * 30 >= 0 ? '+' : ''}${reg ? round(reg.slope * 30, 2) : ''} per month`) },
       xAxis: { type: 'time', ...axis(p, { splitLine: { show: false } }) },
-      yAxis: { type: 'value', max: yMax, ...axis(p) },
+      yAxis: { type: 'value', min: 0, max: yMax, ...axis(p) },
       series: [
         { name: 'Each case', type: 'scatter', symbolSize: 9, itemStyle: { color: p.series[0], opacity: 0.55, borderColor: p.surface, borderWidth: 1 }, data: pts.map((q, i) => ({ value: [q.x, q.y + (jit[i] ? ((jit[i] % 2 ? 1 : -1) * Math.ceil(jit[i] / 2) * span) / 60 : 0)], raw: q.y, c: q.c, id: q.c.id })) },
         { name: 'Average per period', type: 'line', symbolSize: 8, lineStyle: { width: 2, color: p.series[1] }, itemStyle: { color: p.series[1], borderColor: p.surface, borderWidth: 2 }, connectNulls: true, data: avg.filter((a) => a.m !== null).map((a) => ({ value: [mid(a.pd), a.m], pd: a.pd, n: a.n })) },

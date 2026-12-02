@@ -133,7 +133,7 @@ export function CaseDetail({ id }: { id: string }) {
             {c.gaps && <p className="note"><b>What the sources leave open:</b> {c.gaps}</p>}
             <div className="field-groups">
               {groups.map((g) => {
-                const fs = corpus.fields.filter((f) => f.group === g && fields.raw(c, f).length && !['developers'].includes(f.key));
+                const fs = corpus.fields.filter((f) => f.group === g && f.origin === 'assessed' && fields.raw(c, f).length);
                 return fs.length ? <div key={g}><h4>{g}</h4><dl className="kvs">{fs.map((f) => <FieldRow key={f.key} f={f} c={c} />)}</dl></div> : null;
               })}
             </div>
