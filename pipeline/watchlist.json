@@ -344,8 +344,8 @@
       "url": "https://epoch.ai/publications",
       "link_pattern": "/(publications|blog|gradient-updates|data-insights)/.+",
       "filter": "keywords",
-      "reviewed": true,
-      "note": "Published an incident report about agents attempting exploits on its website."
+      "reviewed": false,
+      "note": "Loads but no post links are picked up yet; the link rule needs working out. It published an incident report about agents attempting exploits on its website."
     }
   ]
 }
