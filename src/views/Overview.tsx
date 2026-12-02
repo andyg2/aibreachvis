@@ -34,7 +34,7 @@ export function Overview() {
   const harmed = cases.filter((c) => typeof c.harm_realised === 'number' && (c.harm_realised as number) >= 2).length;
   const scores = cases.map((c) => c.danger_score).filter((n): n is number => n !== null);
   const time = useMemo(() => timeStack(cases, fields.get(split), fields, p, 'disclosed', 'month', 'count'), [cases, split, fields, p]);
-  const small = ['category', 'outcome_status', 'developers', 'setting', 'techniques', 'harm_realised'];
+  const small = ['category', 'outcome_status', 'developers', 'setting', 'technique_families', 'harm_realised'];
   if (!cases.length) return <Empty>No cases match the current filters.</Empty>;
   return (
     <>
@@ -67,7 +67,7 @@ export function Overview() {
 export function Trends() {
   const { cases, fields, palette: p } = useStore();
   const { dims, nums } = useDimOptions();
-  const [split, setSplit] = useState('techniques');
+  const [split, setSplit] = useState('technique_families');
   const [basis, setBasis] = useState<DateBasis>('disclosed');
   const [grain, setGrain] = useState<'month' | 'quarter'>('month');
   const [mode, setMode] = useState<'count' | 'cumulative' | 'share'>('count');

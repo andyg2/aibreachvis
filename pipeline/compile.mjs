@@ -37,6 +37,7 @@ const scrape = (url) => {
 };
 
 let problems = 0;
+const techFamilies = registry.fields.find((f) => f.key === 'technique_families')?.values ?? [];
 const out = cases.map((c) => {
   const r = reach[c.id] ?? {};
   const a = assessments[c.id] ?? null;
@@ -71,6 +72,8 @@ const out = cases.map((c) => {
   };
   // Negative lags mean the recorded dates are inconsistent; drop them rather than chart nonsense.
   for (const k of ['lag_activity_to_discovery', 'lag_discovery_to_disclosure', 'lag_activity_to_disclosure']) if (rec[k] !== null && rec[k] < 0) { console.log(`note: ${c.id} has a negative ${k} (${rec[k]} days); left blank`); rec[k] = null; }
+  // Broad kinds of technique, in registry order.
+  rec.technique_families = techFamilies.filter((fam) => (rec.techniques ?? []).some((t) => fam.includes.includes(t))).map((fam) => fam.v);
   rec.danger_score = dangerScore(rec, scoring);
   return rec;
 }).sort((x, y) => (x.disclosed ?? '').localeCompare(y.disclosed ?? '') || x.id.localeCompare(y.id));

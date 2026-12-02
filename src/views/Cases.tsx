@@ -7,6 +7,7 @@ import { go, useStore } from '../lib/store';
 import { axis, baseOption } from '../lib/theme';
 import type { Case, Field } from '../lib/types';
 import { CONTACT, CONTACT_EMAIL } from '../lib/contact';
+import { downloadCsv } from '../lib/export';
 
 type SortKey = 'disclosed' | 'title' | 'lab' | 'category' | 'outcome_status' | 'complexity' | 'harm_realised' | 'danger_score' | 'lag_activity_to_disclosure';
 
@@ -27,7 +28,8 @@ export function Cases() {
   if (!cases.length) return <Empty>No cases match the current filters.</Empty>;
   return (
     <section className="panel">
-      <header className="panel-head"><div><h3>{cases.length} cases</h3><p className="note">Click a heading to sort and a row to open the case.</p></div></header>
+      <header className="panel-head"><div><h3>{cases.length} cases</h3><p className="note">Click a heading to sort and a row to open the case.</p></div>
+        <div className="panel-tools"><button className="ghost" title="Download this list as a CSV file" onClick={() => downloadCsv('Cases', { columns: ['Reported', 'Case', 'Model', 'Developer', 'Boundary', 'Outcome', 'Complexity', 'Harm', 'Days to report', 'Danger', 'Id'], rows: rows.map((c) => [c.disclosed, c.title, c.model, c.lab, fields.label(fields.get('category'), c.category), fields.label(fields.get('outcome_status'), c.outcome_status), (c.complexity as number) ?? null, (c.harm_realised as number) ?? null, c.lag_activity_to_disclosure, c.danger_score, c.id]) })}>CSV</button></div></header>
       <div className="table-wrap">
         <table className="data rows">
           <thead><tr>{cols.map((c) => <th key={c.key} className={c.num ? 'num' : ''}><button onClick={() => setSort({ key: c.key, dir: sort.key === c.key ? (sort.dir === 1 ? -1 : 1) : c.num || c.key === 'disclosed' ? -1 : 1 })}>{c.label}{sort.key === c.key ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}</button></th>)}</tr></thead>
@@ -241,7 +243,7 @@ export function About() {
           <table className="data">
             <thead><tr><th>Source</th><th>How it is used here</th><th className="num">Cases</th><th>Licence</th></tr></thead>
             <tbody>
-              {m.datasets.map((d) => (
+              {(m.datasets ?? []).map((d) => (
                 <tr key={d.id}>
                   <td><a href={d.url} target="_blank" rel="noreferrer noopener">{d.name}</a><div className="sub">{d.by}{d.version ? `. Dataset ${d.version}` : ''}{d.snapshot ? `, snapshot ${d.snapshot}` : ''}</div></td>
                   <td>{d.use}</td><td className="num">{d.cases}</td>

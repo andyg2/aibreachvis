@@ -96,7 +96,7 @@ function Shell() {
       {!isCase && !['about', 'pipeline'].includes(route.path) && <FilterBar />}
       <main>{view}</main>
       <footer>
-        {m.counts.cases} cases drawn from {m.datasets.length} datasets and {m.counts.source_documents} reports by {m.publishers} publishers, with assessed and computed fields added by this project. <a href="#/about">Sources, licences and credits</a>. Built {m.generated_on}. New information, a correction, or just hello: <a href={CONTACT}>get in touch</a>.
+        {m.counts.cases} cases drawn from {(m.datasets ?? []).length} datasets and {m.counts.source_documents} reports by {m.publishers} publishers, with assessed and computed fields added by this project. <a href="#/about">Sources, licences and credits</a>. Built {m.generated_on}. New information, a correction, or just hello: <a href={CONTACT}>get in touch</a>.
       </footer>
     </div>
   );
@@ -106,7 +106,7 @@ export default function App() {
   const [corpus, setCorpus] = useState<Corpus | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    fetch('data/corpus.json').then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }).then(setCorpus).catch((e) => setError(String(e.message ?? e)));
+    fetch(`data/corpus.json?v=${__BUILD_ID__}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }).then(setCorpus).catch((e) => setError(String(e.message ?? e)));
   }, []);
   if (error) return <div className="empty">The data could not be loaded ({error}). Try reloading the page.</div>;
   if (!corpus) return <div className="empty">Loading the corpus...</div>;

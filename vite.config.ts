@@ -56,6 +56,7 @@ function pipelineApi(): Plugin {
 // Relative base so the same build works at a domain root or under /<repo>/ on GitHub Pages.
 export default defineConfig({
   base: './',
+  define: { __BUILD_ID__: JSON.stringify(Date.now().toString(36)) },
   plugins: [react(), pipelineApi()],
   build: { chunkSizeWarningLimit: 1500 },
   // The scraped pages under data/ are not part of the app: do not scan them for imports or watch them.

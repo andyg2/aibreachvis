@@ -2,6 +2,7 @@
 // and offers a table view of the same numbers for people who prefer or need one.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import * as echarts from 'echarts';
+import { downloadCsv } from '../lib/export';
 
 export type EOption = Record<string, unknown>;
 export interface TableData { columns: string[]; rows: (string | number | null)[][] }
@@ -58,6 +59,7 @@ export function Panel({ title, note, children, table, controls, wide }: { title:
         <div className="panel-tools">
           {controls}
           {table && <button className="ghost" onClick={() => setAsTable(!asTable)} aria-pressed={asTable}>{asTable ? 'Chart' : 'Table'}</button>}
+          {table && <button className="ghost" onClick={() => downloadCsv(title, table)} title="Download the numbers behind this chart as a CSV file">CSV</button>}
         </div>
       </header>
       {asTable && table ? (
