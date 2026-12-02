@@ -98,8 +98,20 @@ async function fetchOne(src) {
       if (problem) continue;
       const file = `${src.key}.${r.type}`;
       writeFileSync(join(P.raw, file), r.buf);
-      const hash = sha256(r.buf);
-      const meta = { key: src.key, url: src.url, canonical: src.canonical, ok: true, method, file, type: r.type, status: r.status, final_url: r.final_url, content_type: r.content_type, bytes: r.buf.length, sha256: hash, last_modified: r.last_modified, fetched_at: new Date().toISOString(), changed_since_last: prev?.sha256 ? prev.sha256 !== hash : null, previous_sha256: prev?.sha256 ?? null, attempts };
+      // An arXiv abstract page holds only the summary: also keep the full paper where arXiv offers it as a web page.
+      let companion = null;
+      const arx = /^https?:\/\/arxiv\.org\/abs\/([\w.\/-]+)$/.exec(src.url);
+      if (arx) {
+        for (const kind of ['html', 'pdf']) {
+          try {
+            const full = await viaHttp(`https://arxiv.org/${kind}/${arx[1]}`);
+            if (looksBlocked(full.status, full.type, full.buf) || full.type !== kind) continue;
+            companion = `${src.key}.full.${kind}`; writeFileSync(join(P.raw, companion), full.buf); break;
+          } catch { /* try the next form, else abstract only */ }
+        }
+      }
+      const hash = sha256(companion ? Buffer.concat([r.buf, readFileSync(join(P.raw, companion))]) : r.buf);
+      const meta = { key: src.key, url: src.url, canonical: src.canonical, ok: true, method, file, companion, type: r.type, status: r.status, final_url: r.final_url, content_type: r.content_type, bytes: r.buf.length, sha256: hash, last_modified: r.last_modified, fetched_at: new Date().toISOString(), changed_since_last: prev?.sha256 ? prev.sha256 !== hash : null, previous_sha256: prev?.sha256 ?? null, attempts };
       writeJson(metaPath, meta);
       return meta;
     } catch (e) {

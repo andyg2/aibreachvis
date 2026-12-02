@@ -38,6 +38,25 @@ the scraped source documents say.
 9. `assessed_from`: the source ids (from the packet headings) you actually relied on.
 10. Never use em dashes or en dashes in anything you write. Use plain hyphens.
 
+## Points that were unclear in the first round (fields 1.1)
+
+- `techniques` lists everything the AI did or tried. `techniques_attempted` is the subset that failed
+  or was blocked. If everything listed worked, `techniques_attempted` is `[]`.
+- `safeguards_bypassed` counts technical controls beaten anywhere: in the AI's own environment or at
+  the target. A control that was broken, absent or left open by mistake is not "bypassed"; record that
+  under `environment_fault` (and `internet_access: left_open` where it applies).
+- `complexity` and `safeguards_bypassed` may be `null` when the account is too thin to judge. Do not
+  default to the lowest value.
+- `harm_realised` 1 covers trivial effects on anyone, including outside parties. 2 needs real access,
+  loss or disruption that was contained or reversed. 3 needs material harm to another party.
+- `response` covers action by any responsible party (developer, evaluator, operator, affected body).
+- `records_affected` takes the single most meaningful count; name its unit in `records_unit`.
+  `runs_involved` is runs or sessions, `agents_involved` is agents, `request_volume` is requests,
+  probes or attempts. Use null (and "Not stated" for the unit) when the sources give no number.
+- `oversight` is about people; `monitor_coverage` is about automated monitoring.
+- `training_signal` is "not_applicable" unless the case happened during model training.
+- `affected_party_notified` is "not_applicable" when no outside party was affected.
+
 ## Output
 
 Write one JSON file to the path you are given. Shape:
@@ -48,15 +67,15 @@ Write one JSON file to the path you are given. Shape:
     "<case-id>": {
       "models": ["..."], "agent_product": "Not stated",
       "disputed": "no",
-      "techniques": ["..."], "complexity": 3, "safeguards_bypassed": 1, "duration": "hours",
-      "agent_count": "single", "concealment_level": "none", "awareness": "ambiguous", "driver": "task_obstacle",
+      "techniques": ["..."], "techniques_attempted": [], "complexity": 3, "safeguards_bypassed": 1, "duration": "hours",
+      "agent_count": "single", "concealment_level": "none", "self_disclosed": "unknown", "awareness": "ambiguous", "belief_about_environment": "unknown", "driver": "task_obstacle", "necessity": "unknown",
       "deployment_stage": "pre_release", "internet_access": "restricted_bypassed", "oversight": "monitoring",
-      "safeguards_disabled": "unknown",
+      "safeguards_disabled": "unknown", "environment_fault": "none_stated", "monitor_coverage": "unknown", "training_signal": "not_applicable",
       "harm_realised": 1, "harm_potential": 3, "harm_types": ["..."], "affected_parties": ["..."],
-      "real_world_target": "yes", "sensitive_data": ["..."], "records_affected": null, "runs_involved": null,
+      "real_world_target": "yes", "sensitive_data": ["..."], "records_affected": null, "records_unit": "Not stated", "runs_involved": null, "agents_involved": null, "request_volume": null,
       "detected_by": "automated_monitor", "detection_timing": "during", "stopped_by": "technical_control",
-      "response": ["..."],
-      "confidence": "medium", "rationale": "...", "gaps": "...", "assessed_from": ["source-id"]
+      "response": ["..."], "affected_party_notified": "unknown",
+      "confidence": "medium", "evidence_basis": "transcripts", "rationale": "...", "gaps": "...", "assessed_from": ["source-id"]
     }
   },
   "format_feedback": {

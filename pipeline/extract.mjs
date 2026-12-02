@@ -66,7 +66,7 @@ function fromHtml(html, url) {
     const adom = new JSDOM(article.content, { virtualConsole: new VirtualConsole() });
     const articleText = blockText(adom.window.document.body);
     // Keep the article view only when it did not throw away most of the page.
-    if (articleText.length > 1500 && articleText.length > fullText.length * 0.35) { text = articleText; mode = 'article'; }
+    if (articleText.length > 1500 && articleText.length > fullText.length * 0.7) { text = articleText; mode = 'article'; }
   }
   dom.window.close();
   return { text, mode, title: article?.title || pageTitle, byline: article?.byline ?? null, site, ...dates };
@@ -95,6 +95,10 @@ for (const m of metas) {
   try {
     const buf = readFileSync(join(P.raw, m.file));
     const r = m.type === 'pdf' ? await fromPdf(buf) : m.type === 'html' ? fromHtml(buf.toString('utf8'), m.final_url || m.url) : { text: clean(buf.toString('utf8')), mode: m.type, title: null, byline: null, site: null, published: null, modified: null };
+    if (m.companion && existsSync(join(P.raw, m.companion))) {
+      const full = m.companion.endsWith('.pdf') ? await fromPdf(readFileSync(join(P.raw, m.companion))) : fromHtml(readFileSync(join(P.raw, m.companion), 'utf8'), m.url);
+      r.text = `${r.text}\n\n[full paper]\n\n${full.text}`;
+    }
     const words = r.text.split(/\s+/).filter(Boolean).length;
     writeText(join(P.text, `${m.key}.txt`), r.text + '\n');
     const { text, ...rest } = r;

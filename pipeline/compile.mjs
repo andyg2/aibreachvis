@@ -24,6 +24,7 @@ const setting = (label) => {
   if (l.startsWith('internal')) return 'internal';
   if (l.startsWith('real')) return 'real_world';
   if (l.startsWith('training')) return 'training';
+  // anything else upstream labels as "Not disclosed"
   return 'other';
 };
 
