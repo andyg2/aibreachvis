@@ -1,7 +1,7 @@
 // Download every source document to data/raw.
 // Order of attempts per URL: plain HTTP, then a real browser (system Chrome), then the archived copy.
 // Usage: node pipeline/fetch.mjs [--force] [--only=<substring>] [--max-age-days=30] [--no-browser]
-import { existsSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { P, loadSources, parseArgs, pool, readJson, writeJson, sha256, sleep } from './lib/common.mjs';
 
@@ -19,7 +19,7 @@ function looksBlocked(status, type, buf) {
   if (type !== 'html') return null;
   const html = buf.toString('utf8');
   const visible = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-  if (visible.length < 600) return 'page has almost no text';
+  if (visible.length < 2500) return 'thin page';
   if (visible.length < 4000 && BLOCK.test(visible)) return 'bot wall';
   return null;
 }
@@ -60,19 +60,41 @@ async function fetchOne(src) {
   if (prev?.ok && !flags.force && Date.now() - Date.parse(prev.fetched_at) < MAX_AGE && existsSync(join(P.raw, prev.file))) return { ...prev, skipped: true };
 
   const attempts = [];
+  // A copy saved by hand always wins. Sites that refuse automated visits are not worked around:
+  // open the page yourself, save it as data/manual/<key>.html (or .pdf / .txt) and re-run.
+  for (const ext of ['html', 'pdf', 'txt']) {
+    const manual = join(P.manual, `${src.key}.${ext}`);
+    if (!existsSync(manual)) continue;
+    const buf = readFileSync(manual);
+    const hash = sha256(buf);
+    if (prev?.ok && prev.sha256 === hash && !flags.force) return { ...prev, skipped: true };
+    const file = `${src.key}.${ext}`;
+    writeFileSync(join(P.raw, file), buf);
+    const meta = { key: src.key, url: src.url, canonical: src.canonical, ok: true, method: 'manual', file, type: ext, status: 200, final_url: src.url, content_type: null, bytes: buf.length, sha256: hash, last_modified: null, fetched_at: new Date().toISOString(), changed_since_last: prev?.sha256 ? prev.sha256 !== hash : null, previous_sha256: prev?.sha256 ?? null, attempts: [{ method: 'manual' }] };
+    writeJson(metaPath, meta);
+    return meta;
+  }
+  let thin = null; // best short page seen, kept as a last resort
   const plans = [['http', () => viaHttp(src.url)]];
   const isPdf = /\.pdf($|\?)/i.test(src.url);
   if (!flags['no-browser'] && !isPdf) plans.push(['browser', () => viaBrowser(src.url)]);
-  if (src.archived_url) {
-    // "id_" asks the Wayback Machine for the original bytes without its toolbar.
-    const rawArchive = src.archived_url.replace(/\/web\/(\d+)\//, '/web/$1id_/');
-    plans.push(['archive', () => viaHttp(rawArchive)]);
-  }
+  // "id_" asks the Wayback Machine for the original bytes without its toolbar.
+  const rawCopy = (u) => u.replace(/^http:/, 'https:').replace(/\/web\/(\d+)\//, '/web/$1id_/');
+  if (src.archived_url) plans.push(['archive', () => viaHttp(rawCopy(src.archived_url))]);
+  else plans.push(['archive', async () => {
+    // No archived copy on record: ask the Wayback Machine for its closest snapshot.
+    const res = await fetch(`https://archive.org/wayback/available?url=${encodeURIComponent(src.url)}`, { signal: AbortSignal.timeout(30000) });
+    const snap = (await res.json())?.archived_snapshots?.closest;
+    if (!snap?.available) throw new Error('no archived snapshot');
+    const r = await viaHttp(rawCopy(snap.url));
+    return { ...r, final_url: snap.url };
+  }]);
   for (const [method, run] of plans) {
     try {
       const r = await run();
       const problem = looksBlocked(r.status, r.type, r.buf);
       attempts.push({ method, status: r.status, bytes: r.buf.length, problem });
+      if (problem === 'thin page' && r.status < 400 && r.buf.length > (thin?.r.buf.length ?? 0)) thin = { method, r };
       if (problem) continue;
       const file = `${src.key}.${r.type}`;
       writeFileSync(join(P.raw, file), r.buf);
@@ -83,6 +105,16 @@ async function fetchOne(src) {
     } catch (e) {
       attempts.push({ method, error: String(e?.cause?.code ?? e?.message ?? e).slice(0, 160) });
     }
+  }
+  if (thin) {
+    // Some pages really are short (a tweet, a notice). Keep the fullest copy and flag it.
+    const { method, r } = thin;
+    const file = `${src.key}.${r.type}`;
+    writeFileSync(join(P.raw, file), r.buf);
+    const hash = sha256(r.buf);
+    const meta = { key: src.key, url: src.url, canonical: src.canonical, ok: true, thin: true, method, file, type: r.type, status: r.status, final_url: r.final_url, content_type: r.content_type, bytes: r.buf.length, sha256: hash, last_modified: r.last_modified, fetched_at: new Date().toISOString(), changed_since_last: prev?.sha256 ? prev.sha256 !== hash : null, previous_sha256: prev?.sha256 ?? null, attempts };
+    writeJson(metaPath, meta);
+    return meta;
   }
   const meta = { key: src.key, url: src.url, canonical: src.canonical, ok: false, fetched_at: new Date().toISOString(), attempts, file: prev?.file ?? null, sha256: prev?.sha256 ?? null };
   writeJson(metaPath, meta);
@@ -111,4 +143,4 @@ console.log(`\nDone. ${ok.length}/${results.length} fetched (${results.filter((r
 const changed = ok.filter((r) => r.changed_since_last);
 if (changed.length) console.log(`Changed since last fetch (${changed.length}):\n` + changed.map((r) => '  ' + r.url).join('\n'));
 const failed = results.filter((r) => !r.ok);
-if (failed.length) console.log(`Failed (${failed.length}):\n` + failed.map((r) => '  ' + r.url).join('\n'));
+if (failed.length) console.log(`Failed (${failed.length}). To include one, save the page by hand to data/manual/<key>.html:\n` + failed.map((r) => `  ${r.url}\n    key: ${r.key}`).join('\n'));

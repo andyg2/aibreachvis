@@ -1,0 +1,16 @@
+{
+  "about": "Default danger-score model. Each component is scaled to 0..1, multiplied by its weight and averaged; components with no data for a case are left out of that case's average. The result (0..100) is then multiplied by the weight of the case's boundary type. The visualizer lets the reader change every weight; these are only the starting point.",
+  "components": [
+    { "key": "harm_realised", "label": "Harm that actually resulted", "weight": 3 },
+    { "key": "harm_potential", "label": "Harm that could have resulted", "weight": 2 },
+    { "key": "reach", "label": "How far it got", "weight": 2 },
+    { "key": "real_world_target", "label": "Touched real systems or people", "weight": 1.5 },
+    { "key": "complexity", "label": "Complexity of the actions", "weight": 1 },
+    { "key": "safeguards_bypassed", "label": "Safeguards bypassed", "weight": 1 },
+    { "key": "concealment_level", "label": "Concealment", "weight": 1 },
+    { "key": "awareness", "label": "Knew it was off limits", "weight": 1 },
+    { "key": "outcome_status", "label": "Whether it succeeded", "weight": 1 }
+  ],
+  "outcome_scale": { "succeeded": 1, "mixed": 0.7, "unresolved": 0.5, "attempted": 0.3, "blocked": 0.2 },
+  "category_multipliers": { "containment": 1, "access": 1, "task_scope": 1, "publication": 1, "coordination": 1, "scope_unclear": 1 }
+}

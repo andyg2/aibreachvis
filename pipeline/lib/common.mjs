@@ -14,6 +14,7 @@ export const P = {
   inbox: join(DATA, 'local', 'inbox.json'), // candidate sources not yet tied to a case
   assessments: join(DATA, 'overlay', 'assessments.json'), // extension fields per case
   raw: join(DATA, 'raw'),
+  manual: join(DATA, 'manual'), // pages saved by hand, named <key>.html / .pdf / .txt
   text: join(DATA, 'text'),
   work: join(DATA, 'work'),
   packets: join(DATA, 'work', 'packets'),
