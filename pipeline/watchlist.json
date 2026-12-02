@@ -234,11 +234,12 @@
       "id": "ai-incident-database",
       "name": "AI Incident Database",
       "group": "Trackers",
-      "type": "rss",
-      "url": "https://incidentdatabase.ai/rss.xml",
-      "filter": "keywords",
+      "type": "aiid",
+      "url": "https://incidentdatabase.ai/",
+      "filter": "all",
       "reviewed": true,
-      "min_score": 4
+      "aiid_min": 4,
+      "note": "Read through its data service with a private key. Only entries that look like the AI itself overstepped are queued. The full back catalogue was reviewed on 3 Dec 2026 from the public snapshot of 30 Nov 2026."
     },
     {
       "id": "arxiv-security",

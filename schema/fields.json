@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "about": "Registry of every field in the compiled corpus. origin: upstream = taken from the AI Overreach Tracker export; derived = computed by the compile step; assessed = our own reading of the scraped sources (kept in data/overlay/assessments.json). The visualizer builds its menus from this file, so adding a field or a value here is all that is needed to make it chartable. Bump version when fields or values change: patch = wording, minor = new field or value, major = removed or redefined.",
   "fields": [
     {
@@ -200,6 +200,24 @@
       "origin": "assessed",
       "open": true,
       "description": "The tool or product the model ran inside, when named (for example Codex, Cursor, Replit Agent). 'Not stated' otherwise."
+    },
+    {
+      "key": "origin",
+      "label": "Record from",
+      "group": "Evidence",
+      "kind": "category",
+      "origin": "derived",
+      "description": "Where the case record comes from: the upstream tracker, or added by this project from other reports (for example ones found through the AI Incident Database). Cases added by this project have not been through the upstream tracker's review.",
+      "values": [
+        {
+          "v": "upstream",
+          "label": "AI Overreach Tracker"
+        },
+        {
+          "v": "local",
+          "label": "Added by this project"
+        }
+      ]
     },
     {
       "key": "attribution",

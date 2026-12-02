@@ -1,5 +1,6 @@
 // Reading the watchlist: turn a feed, a listing page, a Hacker News search or an arXiv search
 // into a flat list of items { url, title, published, summary, extra }.
+import { scoreIncident } from './aiid-score.mjs';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { JSDOM, VirtualConsole } from 'jsdom';
@@ -75,6 +76,19 @@ export async function readSource(src, { sinceTs }) {
       }
       return { ok: true, method: 'api', items: [...found.values()] };
     }
+    if (src.type === 'aiid') {
+      // AI Incident Database, read through its data service with the key kept in .env (never committed).
+      const key = envValue('AIID_API_KEY');
+      if (!key) throw new Error('no AIID_API_KEY in .env');
+      const query = '{ incidents(pagination: {limit: 80}, sort: {incident_id: DESC}) { incident_id title description date } }';
+      const res = await fetch('https://incidentdatabase.ai/api/graphql', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify({ query }), signal: AbortSignal.timeout(60000) });
+      if (!res.ok) throw new Error('http ' + res.status);
+      const list = (await res.json()).data?.incidents ?? [];
+      const decided = readJson(join(P.work, '..', 'local', 'aiid-decisions.json'), {});
+      const items = list.filter((i) => !decided[i.incident_id]).map((i) => ({ ...scoreIncident(i.title, i.description), i })).filter((x) => x.score >= (src.aiid_min ?? 4))
+        .map(({ i }) => ({ url: 'https://incidentdatabase.ai/cite/' + i.incident_id + '/', title: i.title, published: null, summary: 'Incident dated ' + isoDay(i.date) + '. ' + (i.description ?? '').slice(0, 400) }));
+      return { ok: true, method: 'api', items, listed: list.length };
+    }
     if (src.type === 'arxiv') {
       const api = `https://export.arxiv.org/api/query?search_query=${encodeURIComponent(src.query)}&sortBy=submittedDate&sortOrder=descending&max_results=40`;
       const r = await viaHttp(api, 'application/atom+xml,*/*');
@@ -114,4 +128,13 @@ export function relevance(item, kw) {
   let score = 0; const matched = [];
   for (const [term, w] of Object.entries(kw.incident)) if (text.includes(term)) { score += w; matched.push(term); }
   return { score, matched };
+}
+
+// Read one value from the local .env file (holds keys that must never be committed).
+export function envValue(name) {
+  if (process.env[name]) return process.env[name];
+  const file = join(ROOT, '.env');
+  if (!existsSync(file)) return null;
+  for (const line of readFileSync(file, 'utf8').split('\n')) { const m = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim()); if (m && m[1] === name) return m[2].trim(); }
+  return null;
 }

@@ -120,6 +120,7 @@ export function CaseDetail({ id }: { id: string }) {
             {c.date_notes && <div className="kv"><dt>Notes</dt><dd>{c.date_notes}</dd></div>}
             <div className="kv"><dt>Where</dt><dd>{c.location_label}</dd></div>
             <div className="kv"><dt>Evidence</dt><dd>{c.evidence_status}</dd></div>
+            <div className="kv"><dt>Record from</dt><dd>{c.origin === 'local' ? <>Added by this project{c.found_via && <>, found through the <a href={c.found_via.url} target="_blank" rel="noreferrer noopener">{c.found_via.name} (incident {c.found_via.id})</a></>}. Not part of the upstream tracker.</> : 'AI Overreach Tracker'}</dd></div>
           </dl>
         </section>
         <section className="panel">
@@ -225,14 +226,14 @@ export function About() {
       <section className="panel">
         <h3>What this is</h3>
         <p>An interactive view of publicly reported cases in which an AI agent acted beyond its instructions or authorised limits: reaching systems it was not meant to, getting past technical restrictions, publishing without permission, or going against an explicit instruction in a way that had an effect.</p>
-        <p>The case records come from the <a href={m.upstream.url} target="_blank" rel="noreferrer noopener">{m.upstream.name}</a> by {m.upstream.author} (dataset {m.upstream.version}, snapshot {m.upstream.snapshot}), licensed <a href={m.upstream.licence_url} target="_blank" rel="noreferrer noopener">{m.upstream.licence}</a>. Its wording is unchanged. On top of each record this project adds fields of two kinds: values computed from the record (such as days from event to public report), and assessed fields (such as complexity, techniques and harm) based on re-reading the cited sources.</p>
+        <p>The case records come from the <a href={m.upstream.url} target="_blank" rel="noreferrer noopener">{m.upstream.name}</a> by {m.upstream.author} (dataset {m.upstream.version}, snapshot {m.upstream.snapshot}), licensed <a href={m.upstream.licence_url} target="_blank" rel="noreferrer noopener">{m.upstream.licence}</a>. Its wording is unchanged. {m.counts.local_cases > 0 && <>A further {m.counts.local_cases} cases were added by this project from other reports, many of them found through the <a href="https://incidentdatabase.ai/" target="_blank" rel="noreferrer noopener">AI Incident Database</a>; these are written in our own words, are marked "Added by this project", and have not been through the upstream tracker's review. </>}On top of each record this project adds fields of two kinds: values computed from the record (such as days from event to public report), and assessed fields (such as complexity, techniques and harm) based on re-reading the cited sources.</p>
         <p><b>Read it with care.</b> The record counts what gets disclosed, not what happens. Developers and evaluators that publish more appear more often, so counts per company are not a safety ranking. Assessed fields are judgements made from limited public text, each with a stated confidence; they are not statements by the sources or by the upstream author. The danger score is a composite of those judgements with adjustable weights, not a measurement.</p>
       </section>
       <section className="panel">
         <h3>The corpus</h3>
         <p>{m.counts.cases} cases, {m.counts.source_documents} source documents ({m.counts.scraped} re-read automatically), built {m.generated_on}. Corpus version {m.corpus_version}, field definitions {m.fields_version}.</p>
         <p className="downloads"><a className="button" href="data/corpus.json" download>Download JSON</a><a className="button" href="data/corpus.csv" download>Download CSV</a><a className="button" href="data/LICENSE.txt" target="_blank" rel="noreferrer">Licence and attribution</a></p>
-        <p className="note">Licensed CC BY 4.0. Credit the AI Overreach Tracker (Benjamin Strick) for the case records and say what you changed. Third-party reports and archived copies are not included and stay with their owners. When using a claim, cite the linked primary source.</p>
+        <p className="note">Licensed CC BY 4.0. Credit the AI Overreach Tracker (Benjamin Strick) for its case records and say what you changed. Cases added by this project that were found through the AI Incident Database (Responsible AI Collaborative) carry its incident number. Third-party reports and archived copies are not included and stay with their owners. When using a claim, cite the linked primary source.</p>
       </section>
       <section className="panel">
         <h3>Get in touch</h3>

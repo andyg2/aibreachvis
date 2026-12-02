@@ -16,7 +16,7 @@ export interface SourceDoc {
   case_ids: string[]; scraped: boolean; method: string | null; fetched_on: string | null; words: number | null;
 }
 export interface Case {
-  id: string; origin: string; title: string; summary: string;
+  id: string; origin: string; found_via: { name: string; id: number | string; url: string } | null; title: string; summary: string;
   task: string; action: string; outcome: string; caveat: string | null;
   model: string; lab: string; developers: string[];
   category: string; outcome_status: string; outcome_label: string | null;

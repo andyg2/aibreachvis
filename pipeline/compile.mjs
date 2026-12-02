@@ -49,7 +49,7 @@ const out = cases.map((c) => {
   });
   const types = [...new Set(sources.map((s) => s.type).filter(Boolean))];
   const rec = {
-    id: c.id, origin: c._origin, title: c.title, summary: c.display?.card_text ?? c.display?.summary ?? c.outcome,
+    id: c.id, origin: c._origin, found_via: c.found_via ?? null, title: c.title, summary: c.display?.card_text ?? c.display?.summary ?? c.outcome,
     task: c.task, action: c.action, outcome: c.outcome, caveat: c.caveat ?? null,
     model: c.model, lab: c.lab, developers: c.developers ?? [],
     category: c.category, outcome_status: c.outcome_status, outcome_label: c.display?.outcome_label ?? null,
@@ -93,7 +93,7 @@ const corpus = {
     fields_version: registry.version,
     counts: { cases: out.length, assessed: out.filter((c) => c.assessed).length, source_documents: sources.length, source_citations: out.reduce((n, c) => n + c.source_count, 0), scraped: sources.filter((s) => s.scraped).length, local_cases: out.filter((c) => c.origin === 'local').length },
     upstream: upstreamMeta,
-    changes: 'Adds fields marked "assessed" (our own reading of the cited sources) and "derived" (computed) to each upstream case. Upstream wording is unchanged. Assessed fields are judgements, not statements by the upstream author or the sources.',
+    changes: 'Adds fields marked "assessed" (our own reading of the cited sources) and "derived" (computed) to each upstream case. Upstream wording is unchanged. Assessed fields are judgements, not statements by the upstream author or the sources. Cases marked as added by this project are not in the upstream tracker: they were written by this project from the cited reports, in its own words, and where one was found through the AI Incident Database the incident number is given.',
     licence: 'CC BY 4.0',
     dedupe: dedupe ? dedupe.totals : null,
   },
@@ -110,7 +110,7 @@ const cols = ['id', 'title', 'disclosed', 'discovered', 'activity_start', 'activ
 const cell = (v) => { const s = v === null || v === undefined ? '' : Array.isArray(v) ? v.join('; ') : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const csv = [cols.join(','), ...out.map((c) => cols.map((k) => cell(k === 'source_urls' ? c.sources.map((s) => s.url) : c[k])).join(','))].join('\n');
 writeText(join(P.out, 'corpus.csv'), '﻿' + csv + '\n');
-writeText(join(P.out, 'LICENSE.txt'), `Corpus licence: Creative Commons Attribution 4.0 International (CC BY 4.0)\nhttps://creativecommons.org/licenses/by/4.0/\n\nBased on: ${upstreamMeta.name}, ${upstreamMeta.author}, dataset ${upstreamMeta.version ?? '(version not recorded)'}${upstreamMeta.snapshot ? `, snapshot ${upstreamMeta.snapshot}` : ''}, CC BY 4.0.\n${upstreamMeta.url}\n\nChanges made: ${corpus.meta.changes}\n\nThird-party reports, quotations and archived source copies are not included and remain the property of their owners. When using a claim, identify the case and cite its linked primary source.\n`);
+writeText(join(P.out, 'LICENSE.txt'), `Corpus licence: Creative Commons Attribution 4.0 International (CC BY 4.0)\nhttps://creativecommons.org/licenses/by/4.0/\n\nBased on: ${upstreamMeta.name}, ${upstreamMeta.author}, dataset ${upstreamMeta.version ?? '(version not recorded)'}${upstreamMeta.snapshot ? `, snapshot ${upstreamMeta.snapshot}` : ''}, CC BY 4.0.\n${upstreamMeta.url}\n\nChanges made: ${corpus.meta.changes}\n\nCases added by this project (origin "local") are this project's own summaries of the cited reports. Some were found through the AI Incident Database (Responsible AI Collaborative, https://incidentdatabase.ai/, database shared under CC BY-SA 4.0); its incident number is given on each such case. No text from that database is reproduced here.\n\nThird-party reports, quotations and archived source copies are not included and remain the property of their owners. When using a claim, identify the case and cite its linked primary source.\n`);
 
 // Local-only status for the Pipeline page. The deploy step removes it before publishing.
 writeJson(join(P.out, 'pipeline.json'), pipelineStatus());
