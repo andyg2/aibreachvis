@@ -265,6 +265,10 @@ export function About() {
         <p className="note">If you reuse the corpus, credit AI Breach Vis and the datasets above for the cases that come from them, and say what you changed. When using a claim, cite the case's linked primary source. The same credits are in the <a href="data/LICENSE.txt" target="_blank" rel="noreferrer">licence file</a> that travels with the downloads.</p>
       </section>
       <section className="panel">
+        <h3>For AI tools and developers</h3>
+        <p>Everything the charts show is also published as plain files that an AI assistant or a script can read: one file per case, and one pre-computed answer for each filter and combination of filters, named after the filters it answers. Start with the <a href="llms.txt" target="_blank" rel="noreferrer">guide for AI tools</a> or the <a href="api/v1/index.json" target="_blank" rel="noreferrer">service index</a>; the <a href="api/v1/fields.md" target="_blank" rel="noreferrer">field list</a> names every filter. To try it, give an AI assistant the address of the guide and ask it a question about the cases.</p>
+      </section>
+      <section className="panel">
         <h3>Get in touch</h3>
         <p>Know of a case that is missing, a new source for one that is here, or something we have got wrong? Or just want to say hello? Email <a href={CONTACT}>{CONTACT_EMAIL}</a>. For a correction, please include the case title and a link to the source that supports it.</p>
       </section>
