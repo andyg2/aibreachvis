@@ -33,6 +33,8 @@ for (const f of existsSync(dir) ? readdirSync(dir).filter((x) => /^batch-.*\.jso
   const batch = clean(readJson(join(dir, f)));
   for (const k of Object.keys(part.format_feedback)) part.format_feedback[k].push(...(batch.format_feedback?.[k] ?? []));
   for (const r of batch.results ?? []) {
+    // A decision made afterwards by a person (held for thin sourcing, pending) outranks the draft.
+    if (['held', 'pending'].includes(decisions[r.incident_id]?.decision)) { tally.kept_out = (tally.kept_out ?? 0) + 1; continue; }
     tally[r.decision] = (tally[r.decision] ?? 0) + 1;
     const d = { decision: r.decision, reason: r.reason ?? null, reviewed_on: decisions[r.incident_id]?.reviewed_on ?? new Date().toISOString().slice(0, 10) };
     if (r.decision === 'duplicate') { d.duplicate_of = r.duplicate_of ?? null; d.new_sources = r.new_sources ?? []; }

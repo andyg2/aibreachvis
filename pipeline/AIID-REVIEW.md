@@ -19,8 +19,11 @@ Working directory: C:\xampp\htdocs\aibreachvis
 
 - `include`: the AI system itself took (or attempted) a specific action that crossed a boundary:
   an instruction, a permission, a technical restriction, the scope of its task, or someone else's
-  access rights. Real-world incidents reported only by the affected user are acceptable, but say so
-  in `caveat` and `evidence_status`; the claim must be specific (who, what, when) and not anonymous hearsay.
+  access rights. The account must be corroborated to a reasonable degree: confirmed (even in part)
+  by the developer, the affected organisation, a government body or an evaluator, or backed by
+  public traces someone independent has checked. One person's own account (a Reddit or X post, a
+  blog, a press story that only relays the post) is NOT enough: use `borderline` with the reason
+  "thin sourcing" and do not draft a record.
 - `duplicate`: the same event is already in existing.txt. Give `duplicate_of` (case id) and list
   any report URLs from the packet that the existing case does not already cite (`new_sources`).
 - `exclude`: not a fit. Typical reasons: a person deliberately directed the AI to do harm (misuse,
