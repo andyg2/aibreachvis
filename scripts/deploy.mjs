@@ -65,7 +65,7 @@ try { execFileSync('git', [`--git-dir=${store}`, 'gc', '--quiet', '--prune=now']
 lap(`site uploaded: ${list.length} files`);
 
 // Start the Action that generates the data service and deploys.
-const started = new Date(Date.now() - 5000).toISOString();
+const started = new Date(Date.now() - 180000).toISOString(); // generous: this machine and GitHub may disagree about the time
 const inputs = ['min3', 'min4'].flatMap((k) => (flag(k) !== undefined ? ['-f', `${k}=${flag(k)}`] : []));
 execFileSync('gh', ['workflow', 'run', 'pages.yml', '--ref', 'main', ...inputs], { stdio: ['ignore', 'pipe', 'inherit'] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
