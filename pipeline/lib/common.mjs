@@ -87,7 +87,8 @@ export function loadSources() {
     byKey.set(key, cur);
   };
   for (const c of loadCases()) for (const s of c.sources ?? []) add(s, c.id);
-  for (const s of readJson(P.inbox, [])) add(s, null);
+  // Candidates that were turned down are not fetched again.
+  for (const s of readJson(P.inbox, [])) if (s.status !== 'rejected') add(s, null);
   return [...byKey.values()];
 }
 

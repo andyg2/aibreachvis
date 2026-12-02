@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { P, DATA, ROOT, loadCases, parseArgs, readJson, writeJson, writeText, urlKey } from './lib/common.mjs';
 import { validateAssessment } from './lib/validate.mjs';
 import { dangerScore } from './lib/scoring.mjs';
+import { pipelineStatus } from './lib/pipeline-status.mjs';
 
 const { flags } = parseArgs();
 const registry = readJson(P.fields);
@@ -110,6 +111,9 @@ const cell = (v) => { const s = v === null || v === undefined ? '' : Array.isArr
 const csv = [cols.join(','), ...out.map((c) => cols.map((k) => cell(k === 'source_urls' ? c.sources.map((s) => s.url) : c[k])).join(','))].join('\n');
 writeText(join(P.out, 'corpus.csv'), '﻿' + csv + '\n');
 writeText(join(P.out, 'LICENSE.txt'), `Corpus licence: Creative Commons Attribution 4.0 International (CC BY 4.0)\nhttps://creativecommons.org/licenses/by/4.0/\n\nBased on: ${upstreamMeta.name}, ${upstreamMeta.author}, dataset ${upstreamMeta.version ?? '(version not recorded)'}${upstreamMeta.snapshot ? `, snapshot ${upstreamMeta.snapshot}` : ''}, CC BY 4.0.\n${upstreamMeta.url}\n\nChanges made: ${corpus.meta.changes}\n\nThird-party reports, quotations and archived source copies are not included and remain the property of their owners. When using a claim, identify the case and cite its linked primary source.\n`);
+
+// Local-only status for the Pipeline page. The deploy step removes it before publishing.
+writeJson(join(P.out, 'pipeline.json'), pipelineStatus());
 
 console.log(`Compiled ${out.length} cases (${corpus.meta.counts.assessed} assessed), ${sources.length} source documents (${corpus.meta.counts.scraped} scraped) -> public/data/corpus.json, corpus.csv`);
 if (problems) console.log(`Assessment validation problems: ${problems}`);

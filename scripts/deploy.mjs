@@ -2,7 +2,7 @@
 // The data is not in the main branch, so the build always happens on this machine:
 //   npm run deploy      = compile data, type-check, build, then publish
 // Usage: node scripts/deploy.mjs [--dry]
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync, execSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,6 +25,12 @@ if (dry) { console.log('Dry run: nothing published.'); process.exit(0); }
 // --force because ignore rules (the project's and the machine-wide ones) would otherwise drop data/.
 const tmp = mkdtempSync(join(tmpdir(), 'aibreachvis-pages-'));
 cpSync('dist', tmp, { recursive: true });
+// The pipeline status (watchlist health, triage queue) is for this machine only.
+rmSync(join(tmp, 'data', 'pipeline.json'), { force: true });
+const shipped = readdirSync(join(tmp, 'data'));
+const allowed = ['corpus.json', 'corpus.csv', 'LICENSE.txt'];
+const extra = shipped.filter((f) => !allowed.includes(f));
+if (extra.length) { rmSync(tmp, { recursive: true, force: true }); console.error(`Refusing to publish: unexpected files in data/: ${extra.join(', ')}`); process.exit(1); }
 const remote = execSync('git remote get-url origin').toString().trim();
 const git = (args) => execFileSync('git', args, { cwd: tmp, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
 try {

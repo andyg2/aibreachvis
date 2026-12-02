@@ -6,6 +6,7 @@ import { CaseDetail, Cases, About, Sources } from './views/Cases';
 import { Complexity, Danger } from './views/Danger';
 import { Explore, Overview, Speed, Trends } from './views/Overview';
 import { Space } from './views/Space';
+import { Pipeline, loadPipeline } from './views/Pipeline';
 
 import { CONTACT } from './lib/contact';
 
@@ -77,19 +78,22 @@ function Shell() {
   const route = useRoute();
   const { mode, setMode, corpus } = useStore();
   const isCase = route.path === 'case' && route.arg;
+  // The Pipeline page only appears where its status file exists, which is never on the published site.
+  const [hasPipeline, setHasPipeline] = useState(false);
+  useEffect(() => { loadPipeline().then((d) => setHasPipeline(!!d)); }, []);
   const view = isCase ? <CaseDetail id={route.arg as string} /> : {
     overview: <Overview />, trends: <Trends />, complexity: <Complexity />, danger: <Danger />, speed: <Speed />,
-    explore: <Explore />, '3d': <Space />, cases: <Cases />, sources: <Sources />, about: <About />,
+    explore: <Explore />, '3d': <Space />, cases: <Cases />, sources: <Sources />, about: <About />, pipeline: <Pipeline />,
   }[route.path] ?? <Overview />;
   const m = corpus.meta;
   return (
     <div className="app">
       <header className="top">
         <a className="brand" href="#/overview"><b>AI Breach Vis</b><span>Reported cases of AI acting beyond its limits</span></a>
-        <nav>{NAV.map(([path, label]) => <a key={path} href={`#/${path}`} className={(route.path === path || (path === 'cases' && isCase)) ? 'on' : ''}>{label}</a>)}</nav>
+        <nav>{NAV.map(([path, label]) => <a key={path} href={`#/${path}`} className={(route.path === path || (path === 'cases' && isCase)) ? 'on' : ''}>{label}</a>)}{hasPipeline && <a href="#/pipeline" className={route.path === 'pipeline' ? 'on' : ''} title="Only on this machine">Pipeline</a>}</nav>
         <button className="ghost" onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')} aria-label="Switch between light and dark">{mode === 'dark' ? 'Light' : 'Dark'}</button>
       </header>
-      {!isCase && !['about'].includes(route.path) && <FilterBar />}
+      {!isCase && !['about', 'pipeline'].includes(route.path) && <FilterBar />}
       <main>{view}</main>
       <footer>
         Case records: <a href={m.upstream.url} target="_blank" rel="noreferrer noopener">{m.upstream.name}</a>, {m.upstream.author}, dataset {m.upstream.version}, {m.upstream.licence}. Assessed and computed fields added by this project; see <a href="#/about">About</a>. Built {m.generated_on}. New information, a correction, or just hello: <a href={CONTACT}>get in touch</a>.
