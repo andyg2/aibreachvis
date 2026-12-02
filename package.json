@@ -1,0 +1,42 @@
+{
+  "name": "aibreachvis",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Visualizer and data pipeline for reported cases of AI systems acting beyond their limits",
+  "scripts": {
+    "dev": "npm run data:compile && vite",
+    "data:sync": "node pipeline/sync-upstream.mjs",
+    "data:fetch": "node pipeline/fetch.mjs",
+    "data:extract": "node pipeline/extract.mjs",
+    "data:dedupe": "node pipeline/dedupe.mjs",
+    "data:packets": "node pipeline/packets.mjs",
+    "data:compile": "node pipeline/compile.mjs",
+    "data:ingest": "node pipeline/ingest.mjs",
+    "data:all": "npm run data:fetch && npm run data:extract && npm run data:dedupe && npm run data:packets && npm run data:compile",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run data:compile && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "deploy": "npm run build && node scripts/deploy.mjs"
+  },
+  "dependencies": {
+    "3d-force-graph": "^1.80.3",
+    "echarts": "^5.6.0",
+    "echarts-gl": "^2.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "ajv": "^8.20.0",
+    "gh-pages": "^6.3.0",
+    "jsdom": "^31.0.1",
+    "playwright-core": "^1.65.2",
+    "typescript": "^7.0.2",
+    "unpdf": "^2.2.3",
+    "vite": "^8.4.1"
+  }
+}
