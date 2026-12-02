@@ -77,6 +77,8 @@ for (const p of all) {
       const covered = j.slim ? new Set(apiCfg.core_fields) : null;
       for (const k of Object.keys(fresh)) if (!listed.has(k) && (!covered || covered.has(k.split('.')[0]))) { bad('breakdown', `${rel}: ${k} (${fresh[k]}) missing from breakdown`); }
       // Narrower views: the rule must hold, and listed addresses must exist.
+      const levelBelow = manifest.view_levels.find((l) => l.filters === ks.length + 1);
+      if (levelBelow) { const anyNarrower = Object.keys(fresh).some((k) => !ks.includes(k) && fresh[k] >= levelBelow.min_cases); if (j.narrower.available !== anyNarrower) bad('narrower', `${rel}: available is ${j.narrower.available}, expected ${anyNarrower}`); if (j.narrower.filter_count !== ks.length + 1) bad('narrower', `${rel}: filter_count`); } else if (j.narrower.available) bad('narrower', `${rel}: says narrower views exist at the deepest level`);
       if (j.narrower.available) {
         const min = j.narrower.min_cases;
         const expect = Object.keys(fresh).filter((k) => !ks.includes(k) && fresh[k] >= min);
@@ -145,7 +147,7 @@ if (fltKeys.length !== allKeys.length) bad('filters', `key list has ${fltKeys.le
 for (const [k, n] of fltKeys) if (sets.get(k)?.size !== n) bad('filters', `${k}: says ${n}`);
 for (const grain of ['month', 'quarter']) { const s = JSON.parse(readFileSync(join(DIR, 'api', 'v1', 'series', grain, 'category.json'), 'utf8')); if (s.all_cases.reduce((a, b) => a + b, 0) !== cases.filter((c) => c.disclosed).length) bad('series', `${grain}/category totals do not add up`); for (const r of s.series) if (r.counts.reduce((a, b) => a + b, 0) !== sets.get(r.key).size) bad('series', `${grain} ${r.key} does not add up`); }
 const xt = JSON.parse(readFileSync(join(DIR, 'api', 'v1', 'crosstab', 'category', 'setting.json'), 'utf8'));
-xt.rows.forEach((r, i) => xt.columns.forEach((c, j) => { if (xt.counts[i][j] !== match([r.key, c.key]).length) bad('crosstab', `${r.key} x ${c.key}`); }));
+xt.rows.forEach((r, i) => { if (r.row_total !== xt.counts[i].reduce((a, b) => a + b, 0) || r.cases_in_corpus !== sets.get(r.key).size) bad('crosstab', `${r.key} totals`); xt.columns.forEach((c, j) => { if (xt.counts[i][j] !== match([r.key, c.key]).length) bad('crosstab', `${r.key} x ${c.key}`); }); });
 
 for (const [k, n] of Object.entries(seen)) if (n > 5) console.log(`  ... ${n} problems of kind [${k}] in total`);
 console.log(`Checked ${all.length.toLocaleString('en-GB')} files, ${(bytes / 1048576).toFixed(1)} MB. Views: ${views.toLocaleString('en-GB')} (${Object.entries(perDepth).map(([d, n]) => `${d} filter${d === '1' ? '' : 's'}: ${n.toLocaleString('en-GB')}`).join(', ')}). Links checked: ${linksChecked.toLocaleString('en-GB')}. Statistics re-computed for ${statSampled.toLocaleString('en-GB')} views.`);

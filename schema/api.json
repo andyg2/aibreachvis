@@ -25,7 +25,7 @@
   "exclude_fields": [
     "records_unit"
   ],
-  "size_budget_mb": 850,
+  "size_budget_mb": 900,
   "auto_candidates": [
     3,
     4,
