@@ -22,6 +22,22 @@ export const useStore = () => {
   return s;
 };
 
+const WEIGHTS_KEY = 'danger-weights-v1';
+const okNum = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+
+// The reader's saved weights laid over the defaults. Anything missing or out of range falls back to the default.
+function loadWeights(defaults: Scoring): Scoring {
+  try {
+    const saved = JSON.parse(localStorage.getItem(WEIGHTS_KEY) ?? 'null');
+    if (!saved || typeof saved !== 'object') return defaults;
+    return {
+      ...defaults,
+      components: defaults.components.map((c) => ({ ...c, weight: okNum(saved.components?.[c.key], 0, 5) ? saved.components[c.key] : c.weight })),
+      category_multipliers: Object.fromEntries(Object.entries(defaults.category_multipliers).map(([k, v]) => [k, okNum(saved.category_multipliers?.[k], 0.5, 1.5) ? saved.category_multipliers[k] : v])),
+    };
+  } catch { return defaults; }
+}
+
 function matches(c: Case, f: Filters, fields: Fields): boolean {
   if (f.assessedOnly && !c.assessed) return false;
   if (f.from && (c.disclosed ?? '') < f.from) return false;
@@ -41,7 +57,14 @@ function matches(c: Case, f: Filters, fields: Fields): boolean {
 export function StoreProvider({ corpus, children }: { corpus: Corpus; children: ReactNode }) {
   const fields = useMemo(() => new Fields(corpus), [corpus]);
   const [filters, setFilters] = useState<Filters>(EMPTY);
-  const [scoring, setScoring] = useState<Scoring>(corpus.scoring);
+  const [scoring, setScoringState] = useState<Scoring>(() => loadWeights(corpus.scoring));
+  const setScoring = useCallback((s: Scoring) => {
+    setScoringState(s);
+    try {
+      // Only the numbers are kept, so new parts or reworded labels in a later corpus still apply.
+      localStorage.setItem(WEIGHTS_KEY, JSON.stringify({ components: Object.fromEntries(s.components.map((c) => [c.key, c.weight])), category_multipliers: s.category_multipliers }));
+    } catch { /* private mode or storage full: weights last for this visit only */ }
+  }, []);
   const [mode, setModeState] = useState<Mode>(currentMode());
 
   useEffect(() => {
@@ -66,7 +89,10 @@ export function StoreProvider({ corpus, children }: { corpus: Corpus; children: 
     return { ...f, sel };
   }), []);
   const clear = useCallback(() => setFilters(EMPTY), []);
-  const resetScoring = useCallback(() => setScoring(corpus.scoring), [corpus]);
+  const resetScoring = useCallback(() => {
+    setScoringState(corpus.scoring);
+    try { localStorage.removeItem(WEIGHTS_KEY); } catch { /* nothing stored */ }
+  }, [corpus]);
 
   const value: Store = {
     corpus, fields, all, cases, filters, setFilters, toggle, clear,
