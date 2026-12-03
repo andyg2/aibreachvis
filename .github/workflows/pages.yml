@@ -60,6 +60,9 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+      # The upload is sometimes not visible to the deploy step for a few seconds.
+      - name: Wait for the upload to register
+        run: sleep 30
       - name: Deploy
         id: deploy
         uses: actions/deploy-pages@v4
