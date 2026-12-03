@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { EChart, Empty, Panel, Select } from '../components/EChart';
-import { countBars, heat, histogram, metricOverTime, sankey, strip, timeStack } from '../lib/charts';
+import { countBars, dots, DOT_DATE, heat, histogram, metricOverTime, sankey, shareBars, strip, timeStack, type DotCfg } from '../lib/charts';
+import { seqColor } from '../lib/theme';
 import { DATE_LABEL, median, round, type DateBasis } from '../lib/fields';
 import { go, useStore } from '../lib/store';
 import type { Case } from '../lib/types';
@@ -34,6 +35,30 @@ export function Overview() {
   const harmed = cases.filter((c) => typeof c.harm_realised === 'number' && (c.harm_realised as number) >= 2).length;
   const scores = cases.map((c) => c.danger_score).filter((n): n is number => n !== null);
   const time = useMemo(() => timeStack(cases, fields.get(split), fields, p, 'disclosed', 'month', 'count'), [cases, split, fields, p]);
+  // Controlled settings against live use: how far each went, and what stopped it.
+  const versus = useMemo(() => {
+    const g = fields.get('setting_group');
+    const rows = fields.present(cases, g).map((v) => ({ raw: v, label: fields.label(g, v).replace(/ \(.*\)$/, '') }));
+    const of = (v: string) => cases.filter((c) => c.setting_group === v);
+    const far = [
+      { label: 'Stayed within test systems', color: seqColor(p, 0, true), is: (c: Case) => c.real_world_target === 'no' },
+      { label: 'Touched real systems, little or no harm', color: seqColor(p, 0.5, true), is: (c: Case) => c.real_world_target === 'yes' },
+      { label: 'Caused real harm', color: seqColor(p, 1, true), is: (c: Case) => typeof c.harm_realised === 'number' && c.harm_realised >= 2 },
+      { label: 'Unclear', color: p.other, is: () => true },
+    ];
+    // Real harm is checked first, then the rest in order.
+    const farOrder = [2, 0, 1, 3];
+    const stop = [
+      { label: 'Nothing: it completed the action', color: p.series[1], is: ['not_stopped'] },
+      { label: 'A person intervened', color: p.series[0], is: ['human'] },
+      { label: 'A technical control or the target blocked it', color: p.series[2], is: ['technical_control', 'third_party'] },
+      { label: 'It ended on its own', color: p.series[3], is: ['ran_out', 'self_stopped', 'attempt_failed', 'gave_up'] },
+      { label: 'Not stated', color: p.other, is: [] as string[] },
+    ];
+    const farCounts = rows.map((r) => { const n = far.map(() => 0); for (const c of of(r.raw)) n[farOrder.find((j) => far[j].is(c))!]++; return n; });
+    const stopCounts = rows.map((r) => { const n = stop.map(() => 0); for (const c of of(r.raw)) { const j = stop.findIndex((s) => s.is.includes(String(c.stopped_by))); n[j < 0 ? stop.length - 1 : j]++; } return n; });
+    return { far: shareBars(g.label, rows, far, farCounts, p), stop: shareBars(g.label, rows, stop, stopCounts, p), h: rows.length * 62 + 96 };
+  }, [cases, fields, p]);
   const small = ['category', 'outcome_status', 'developers', 'setting', 'technique_families', 'harm_realised'];
   if (!cases.length) return <Empty>No cases match the current filters.</Empty>;
   return (
@@ -49,6 +74,12 @@ export function Overview() {
         <Panel wide title="Cases reported each month" note="By the date each case was first reported in public. Counts reflect what gets disclosed, not everything that happens." table={time.table}
           controls={<Select label="Split by" value={split} onChange={setSplit} options={dims} />}>
           <EChart option={time.option} height={340} />
+        </Panel>
+        <Panel title="Controlled settings against live use: how far it went" note="Controlled is a test or training run; live is real use. Real harm is level 2 or above. Click a bar to filter." table={versus.far.table}>
+          <EChart option={versus.far.option} height={versus.h} onClick={(q) => q?.data?.raw && toggle('setting_group', q.data.raw)} />
+        </Panel>
+        <Panel title="Controlled settings against live use: what stopped it" note="The same groups, by what ended the activity. Each bar is every case in the group. Click a bar to filter." table={versus.stop.table}>
+          <EChart option={versus.stop.option} height={versus.h} onClick={(q) => q?.data?.raw && toggle('setting_group', q.data.raw)} />
         </Panel>
         {small.map((key) => {
           const f = fields.get(key);
@@ -181,7 +212,10 @@ export function Explore() {
   const get = useGetter(cellMode === 'count' ? 'danger_score' : cellMode);
   const h = useMemo(() => heat(cases, fields.get(x), fields.get(y), fields, p, cellMode === 'count' ? undefined : get, cellMode === 'count' ? undefined : measureLabel(cellMode, fields)), [cases, x, y, cellMode, get, fields, p]);
   const s = useMemo(() => sankey(cases, flow.map((k) => fields.get(k)), fields, p), [cases, flow, fields, p]);
-  const co = useMemo(() => heat(cases, fields.get('techniques'), fields.get('techniques'), fields, p), [cases, fields, p]);
+  const [coMode, setCoMode] = useState('count');
+  const coGet = useGetter(coMode === 'count' ? 'danger_score' : coMode);
+  const co = useMemo(() => heat(cases, fields.get('techniques'), fields.get('techniques'), fields, p, coMode === 'count' ? undefined : coGet, coMode === 'count' ? undefined : measureLabel(coMode, fields)), [cases, fields, p, coMode, coGet]);
+  const cellOpts = [{ value: 'count', label: 'Number of cases' }, ...nums.map((n) => ({ ...n, label: `Average: ${n.label}` }))];
   // Parallel lines: one per case across the ordered measures.
   const par = useMemo(() => {
     const keys = ['reach_max', 'complexity', 'safeguards_bypassed', 'harm_potential', 'harm_realised', 'danger_score'];
@@ -206,6 +240,7 @@ export function Explore() {
         controls={<><Select label="Across" value={x} onChange={setX} options={dims} /><Select label="Down" value={y} onChange={setY} options={dims} /><Select label="Cell shows" value={cellMode} onChange={setCellMode} options={[{ value: 'count', label: 'Number of cases' }, ...nums.map((n) => ({ ...n, label: `Average: ${n.label}` }))]} /></>}>
         <EChart option={h.option} height={Math.max(300, h.table.rows.length * 26 + 130)} />
       </Panel>
+      <SideBySide />
       <Panel wide title="How cases flow from one field to the next" note="Band width is the number of cases. For fields where a case can have several values, the first is used." table={s.table}
         controls={<>{flow.map((k, i) => <Select key={i} label={`Step ${i + 1}`} value={k} onChange={(v) => setFlow(flow.map((o, j) => (j === i ? v : o)))} options={dims} />)}</>}>
         <EChart option={s.option} height={460} />
@@ -213,9 +248,62 @@ export function Explore() {
       <Panel wide title="Each case across the main scales" note="One line per case, coloured by danger score. Lines that stay high across the chart are the cases that score badly on everything." table={par.table}>
         <EChart option={par.option} height={380} onClick={openCase} />
       </Panel>
-      <Panel wide title="Techniques that appear together" note="Number of cases in which both techniques were used. The diagonal is the total for each technique." table={co.table}>
+      <Panel wide title="Techniques that appear together" note={coMode === 'count' ? 'Number of cases in which both techniques were used. The diagonal is the total for each technique.' : `Average ${measureLabel(coMode, fields).toLowerCase()} of the cases in which both techniques were used. The diagonal is the average for each technique on its own. Hover a cell for the number of cases behind it.`} table={co.table}
+        controls={<Select label="Colour by" value={coMode} onChange={setCoMode} options={cellOpts} />}>
         <EChart option={co.option} height={Math.max(420, co.table.rows.length * 24 + 190)} />
       </Panel>
     </div>
+  );
+}
+
+// Two dot charts next to each other. The left settings drive both; anything changed on the
+// right applies to the right only, until "Match left" clears it.
+type PairCfg = DotCfg & { subField: string; subValue: string };
+function SideBySide() {
+  const { cases, fields, palette: p } = useStore();
+  const { dims, nums } = useDimOptions();
+  const [L, setL] = useState<PairCfg>({ x: 'harm_potential', y: 'harm_realised', size: 'danger_score', color: 'category', subField: 'setting_group', subValue: 'controlled' });
+  const [R, setR] = useState<Partial<PairCfg>>({ subValue: 'live' });
+  const right: PairCfg = { ...L, ...R };
+  const firstValue = (field: string) => (field ? fields.present(cases, fields.get(field))[0] ?? '' : '');
+  const changeLeft = (k: keyof PairCfg, v: string) => {
+    setL({ ...L, [k]: v, ...(k === 'subField' ? { subValue: firstValue(v) } : {}) });
+    const r = { ...R }; delete r[k]; if (k === 'subField') delete r.subValue; setR(r);
+  };
+  const changeRight = (k: keyof PairCfg, v: string) => setR({ ...R, [k]: v, ...(k === 'subField' ? { subValue: firstValue(v) } : {}) });
+  const subset = (cfg: PairCfg) => (cfg.subField ? cases.filter((c) => fields.values(c, fields.get(cfg.subField)).includes(cfg.subValue)) : cases);
+  const axes = [{ value: DOT_DATE, label: 'Date first reported', group: 'Time' }, ...nums];
+  const built = useMemo(() => [L, right].map((cfg) => dots(subset(cfg), cases, cfg, fields, p)), [cases, fields, p, JSON.stringify(L), JSON.stringify(R)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const describe = (cfg: PairCfg) => (cfg.subField ? `${fields.get(cfg.subField).label}: ${fields.label(fields.get(cfg.subField), cfg.subValue)}` : 'All cases');
+  const names: Record<keyof PairCfg, string> = { x: 'Across', y: 'Up', size: 'Dot size', color: 'Colour', subField: 'Cases', subValue: 'Cases' };
+  const differs = [...new Set((Object.keys(R) as (keyof PairCfg)[]).filter((k) => right[k] !== L[k]).map((k) => names[k]))];
+  const table = { columns: ['Chart', 'Cases shown', 'Case', 'Across', 'Across value', 'Up', 'Up value', 'Dot size', 'Dot size value', 'Colour', 'Colour value'],
+    rows: built.flatMap((b, i) => { const cfg = i ? right : L; const cols = b.table.columns; const sized = cfg.size !== 'none'; return b.table.rows.map((r) => [i ? 'Right' : 'Left', describe(cfg), r[0], cols[1], r[1], cols[2], r[2], sized ? cols[3] : '', sized ? r[3] : '', cols[cols.length - 1], r[r.length - 1]]); }) };
+  const side = (i: number) => {
+    const cfg = i ? right : L; const set = i ? changeRight : changeLeft; const b = built[i];
+    const values = cfg.subField ? fields.present(cases, fields.get(cfg.subField)).map((v) => ({ value: v, label: fields.label(fields.get(cfg.subField), v) })) : [];
+    return (
+      <div className="side">
+        <div className="side-head">
+          <h4>{i ? 'Right chart' : 'Left chart'}<span>{describe(cfg)} · {b.n} case{b.n === 1 ? '' : 's'}</span></h4>
+          {i === 1 && (differs.length ? <span className="hint">Differs from the left in: {differs.join(', ')}. <button className="ghost" onClick={() => setR({})}>Match left</button></span> : <span className="hint">Same settings as the left.</span>)}
+          {i === 0 && <span className="hint">These settings apply to both charts.</span>}
+        </div>
+        <div className="controls">
+          <Select label="Across" value={cfg.x} onChange={(v) => set('x', v)} options={axes} />
+          <Select label="Up" value={cfg.y} onChange={(v) => set('y', v)} options={axes} />
+          <Select label="Dot size" value={cfg.size} onChange={(v) => set('size', v)} options={[{ value: 'none', label: 'All the same' }, ...nums]} />
+          <Select label="Colour" value={cfg.color} onChange={(v) => set('color', v)} options={dims} />
+          <Select label="Cases where" value={cfg.subField} onChange={(v) => set('subField', v)} options={[{ value: '', label: 'All cases' }, ...dims]} />
+          {cfg.subField && <Select label="is" value={cfg.subValue} onChange={(v) => set('subValue', v)} options={values} />}
+        </div>
+        {b.empty ? <Empty>No cases here have both values.</Empty> : <EChart option={b.option} height={420} onClick={openCase} />}
+      </div>
+    );
+  };
+  return (
+    <Panel wide title="Two charts side by side" note="One dot per case. Settings chosen on the left apply to both charts; change any setting on the right to make the right chart differ. Both charts keep the same scales, and cases with identical values are fanned out around the true spot. Click a dot for the case." table={table}>
+      <div className="pair">{side(0)}{side(1)}</div>
+    </Panel>
   );
 }

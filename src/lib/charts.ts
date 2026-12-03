@@ -138,7 +138,7 @@ export function heat(cases: Case[], fx: Field, fy: Field, F: Fields, p: Palette,
       tooltip: { ...baseOption(p).tooltip, formatter: (q: any) => `<b>${esc(F.label(fy, ys[q.data.value[1]]))}</b> × <b>${esc(F.label(fx, xs[q.data.value[0]]))}</b><br/>${what}: <b>${q.data.value[2]}</b>${get ? ` (${q.data.n} case${q.data.n === 1 ? '' : 's'})` : ''}` },
       xAxis: { type: 'category', data: xs.map((x) => F.label(fx, x)), ...axis(p, { splitLine: { show: false }, axisLabel: { color: p.ink2, fontSize: 11, rotate: xs.length > 5 ? 35 : 0, width: 120, overflow: 'truncate', interval: 0 } }) },
       yAxis: { type: 'category', inverse: true, data: ys.map((y) => F.label(fy, y)), ...axis(p, { splitLine: { show: false }, axisLabel: { color: p.ink2, fontSize: 11, width: 200, overflow: 'truncate' } }) },
-      visualMap: { min: 0, max, calculable: false, orient: 'horizontal', left: 'center', bottom: 0, itemHeight: 120, itemWidth: 10, text: [`More`, `Fewer`], textStyle: { color: p.muted, fontSize: 11 }, inRange: { color: [seqColor(p, 0.05), seqColor(p, 0.5), seqColor(p, 1)] } },
+      visualMap: { min: get && data.length ? Math.floor(Math.min(...data.map((d) => d.value[2]))) : 0, max, calculable: false, orient: 'horizontal', left: 'center', bottom: 0, itemHeight: 120, itemWidth: 10, text: get ? ['Higher', 'Lower'] : ['More', 'Fewer'], textStyle: { color: p.muted, fontSize: 11 }, inRange: { color: [seqColor(p, 0.05), seqColor(p, 0.5), seqColor(p, 1)] } },
       series: [{ type: 'heatmap', data, itemStyle: { borderColor: p.surface, borderWidth: 2, borderRadius: 3 }, label: { show: xs.length * ys.length <= 220, color: p.ink, fontSize: 11, formatter: (q: any) => q.data.value[2] }, emphasis: { itemStyle: { borderColor: p.ink, borderWidth: 1 } } }],
     },
   };
@@ -212,6 +212,75 @@ export function strip(cases: Case[], f: Field, get: Getter, label: string, F: Fi
         { name: 'Each case', type: 'scatter', symbolSize: 9, itemStyle: { color: p.series[0], opacity: 0.5, borderColor: p.surface, borderWidth: 1 }, data: keys.flatMap((k, i) => groups.get(k)!.map((q) => ({ value: [q.y, i], c: q.c, id: q.c.id }))) },
         { name: 'Median', type: 'scatter', symbol: 'rect', symbolSize: [3, 20], itemStyle: { color: p.series[1] }, data: keys.map((k, i) => ({ name: F.label(f, k), value: [meds[i], i] })), z: 5 },
       ],
+    },
+  };
+}
+
+// Bars of equal length, one per group, divided by share. Used to compare groups of different sizes.
+export function shareBars(first: string, rows: { raw: string; label: string }[], segs: { label: string; color: string }[], counts: number[][], p: Palette): Built {
+  const tot = counts.map((r) => r.reduce((a, b) => a + b, 0));
+  const pct = (i: number, j: number) => (tot[i] ? round((100 * counts[i][j]) / tot[i], 1) ?? 0 : 0);
+  return {
+    empty: !rows.length,
+    table: { columns: [first, 'Cases', ...segs.map((s) => s.label)], rows: rows.map((r, i) => [r.label, tot[i], ...counts[i]]) },
+    option: {
+      ...baseOption(p),
+      grid: { left: 8, right: 16, top: 58, bottom: 4, containLabel: true },
+      legend: { ...baseOption(p).legend, type: 'plain', top: 0, left: 0, itemGap: 14 },
+      tooltip: { ...baseOption(p).tooltip, trigger: 'item', formatter: (q: any) => `<b>${esc(rows[q.dataIndex].label)}</b><br/>${esc(q.seriesName)}: <b>${q.data.n}</b> of ${tot[q.dataIndex]} case${tot[q.dataIndex] === 1 ? '' : 's'} (${q.data.value}%)<br/><span style="opacity:.6">Click to filter to this group</span>` },
+      xAxis: { type: 'value', max: 100, ...axis(p), axisLabel: { color: p.muted, fontSize: 11, formatter: '{value}%' } },
+      yAxis: { type: 'category', inverse: true, data: rows.map((r, i) => `${r.label}\n${tot[i]} case${tot[i] === 1 ? '' : 's'}`), ...axis(p, { axisLabel: { color: p.ink2, fontSize: 12, width: 150, overflow: 'break', lineHeight: 15 }, splitLine: { show: false } }) },
+      series: segs.map((s, j) => ({
+        name: s.label, type: 'bar', stack: 'all', barMaxWidth: 30, barCategoryGap: '30%',
+        itemStyle: { color: s.color, borderColor: p.surface, borderWidth: 1 },
+        label: { show: true, color: p.ink, fontSize: 11, textBorderColor: p.surface, textBorderWidth: 2, formatter: (q: any) => (q.data.value >= 7 ? q.data.n : '') },
+        data: rows.map((r, i) => ({ value: pct(i, j), n: counts[i][j], raw: r.raw })),
+      })),
+    },
+  };
+}
+
+// One dot per case on two measures of choice, sized by a third and coloured by a field.
+// Axis ranges come from "scope" (not just the cases drawn) so two charts side by side line up.
+export interface DotCfg { x: string; y: string; size: string; color: string }
+export const DOT_DATE = 'disclosed';
+export function dots(cases: Case[], scope: Case[], cfg: DotCfg, F: Fields, p: Palette): Built & { n: number } {
+  const name = (k: string) => (k === DOT_DATE ? 'Date first reported' : k === 'danger_score' ? 'Danger score' : F.get(k).label);
+  const val = (c: Case, k: string) => (k === DOT_DATE ? ts(c.disclosed) : k === 'danger_score' ? c.danger_score : F.num(c, F.get(k)));
+  const show = (k: string, v: number | null) => (v === null ? 'n/a' : k === DOT_DATE ? fmtDate(new Date(v).toISOString().slice(0, 10)) : String(v));
+  const ext = (k: string) => { const vs = scope.map((c) => val(c, k)).filter((n): n is number => n !== null); return vs.length ? [Math.min(...vs), Math.max(...vs)] : [0, 1]; };
+  const ex = ext(cfg.x); const ey = ext(cfg.y); const es = cfg.size === 'none' ? [0, 1] : ext(cfg.size);
+  const f = F.get(cfg.color);
+  const pts = cases.map((c) => ({ c, x: val(c, cfg.x), y: val(c, cfg.y), s: cfg.size === 'none' ? null : val(c, cfg.size) })).filter((q): q is { c: Case; x: number; y: number; s: number | null } => q.x !== null && q.y !== null);
+  const radius = (s: number | null) => (cfg.size === 'none' ? 10 : s === null ? 6 : 7 + 13 * Math.sqrt((s - es[0]) / Math.max(1e-9, es[1] - es[0])));
+  // Cases with identical values would hide each other: fan them out around the true spot.
+  const stepX = Math.max(1e-9, ex[1] - ex[0]) / 30; const stepY = Math.max(1e-9, ey[1] - ey[0]) / 30;
+  const seen = new Map<string, number>();
+  const place = (q: { x: number; y: number }) => { const k = `${q.x}|${q.y}`; const n = seen.get(k) ?? 0; seen.set(k, n + 1); const r = Math.sqrt(n); return [q.x + Math.cos(n * 2.4) * r * stepX, q.y + Math.sin(n * 2.4) * r * stepY]; };
+  const groups = new Map<string, { value: number[]; c: Case; id: string; q: { x: number; y: number; s: number | null }; symbolSize: number }[]>();
+  for (const q of [...pts].sort((a, b) => (b.s ?? 0) - (a.s ?? 0))) {
+    const v0 = F.values(q.c, f)[0]; const v = F.fold(f, [v0]).folded.size ? OTHER : v0;
+    groups.set(v, [...(groups.get(v) ?? []), { value: place(q), c: q.c, id: q.c.id, q, symbolSize: radius(q.s) }]);
+  }
+  const keys = F.sort(f, [...groups.keys()].filter((k) => k !== OTHER)).concat(groups.has(OTHER) ? [OTHER] : []);
+  const ax = (k: string, e: number[], step: number) => (k === DOT_DATE
+    ? { type: 'time', min: e[0] - step * 2, max: e[1] + step * 2 }
+    : { type: 'value', min: Math.min(0, e[0]) - step * 2, max: e[1] + step * 2, minInterval: 1, axisLabel: { color: p.muted, fontSize: 11, showMinLabel: false, showMaxLabel: false } });
+  return {
+    n: pts.length, empty: !pts.length,
+    table: { columns: ['Case', name(cfg.x), name(cfg.y), ...(cfg.size === 'none' ? [] : [name(cfg.size)]), f.label], rows: pts.map((q) => [q.c.title, cfg.x === DOT_DATE ? q.c.disclosed : q.x, cfg.y === DOT_DATE ? q.c.disclosed : q.y, ...(cfg.size === 'none' ? [] : [q.s]), F.label(f, F.values(q.c, f)[0])]) },
+    option: {
+      ...baseOption(p),
+      grid: { left: 8, right: 16, top: 66, bottom: 26, containLabel: true },
+      legend: { ...baseOption(p).legend, top: 0, left: 0 },
+      tooltip: { ...baseOption(p).tooltip, trigger: 'item', formatter: (q: any) => caseTip(q.data.c, `${esc(name(cfg.x))}: <b>${show(cfg.x, q.data.q.x)}</b><br/>${esc(name(cfg.y))}: <b>${show(cfg.y, q.data.q.y)}</b>${cfg.size === 'none' ? '' : `<br/>${esc(name(cfg.size))}: <b>${show(cfg.size, q.data.q.s)}</b>`}<br/>${esc(f.label)}: ${esc(F.values(q.data.c, f).map((v) => F.label(f, v)).join(', '))}`) },
+      xAxis: { name: name(cfg.x), nameLocation: 'middle', nameGap: 26, ...axis(p), ...ax(cfg.x, ex, stepX) },
+      yAxis: { name: name(cfg.y), nameLocation: 'end', ...axis(p, { nameTextStyle: { color: p.muted, fontSize: 11, align: 'left' } }), ...ax(cfg.y, ey, stepY) },
+      series: keys.map((k) => ({
+        name: k === OTHER ? 'Other' : F.label(f, k), type: 'scatter', data: groups.get(k),
+        itemStyle: { color: k === OTHER ? p.other : F.color(f, k, p), opacity: 0.72, borderColor: p.surface, borderWidth: 1.5 },
+        emphasis: { itemStyle: { opacity: 1, borderColor: p.ink, borderWidth: 1.5 } },
+      })),
     },
   };
 }

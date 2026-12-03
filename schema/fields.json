@@ -1,5 +1,5 @@
 {
-  "version": "1.3.0",
+  "version": "1.4.0",
   "about": "Registry of every field in the compiled corpus. origin: upstream = taken from the AI Overreach Tracker export; derived = computed by the compile step; assessed = our own reading of the scraped sources (kept in data/overlay/assessments.json). The visualizer builds its menus from this file, so adding a field or a value here is all that is needed to make it chartable. Bump version when fields or values change: patch = wording, minor = new field or value, major = removed or redefined.",
   "fields": [
     {
@@ -171,6 +171,39 @@
         {
           "v": "other",
           "label": "Not disclosed"
+        }
+      ]
+    },
+    {
+      "key": "setting_group",
+      "label": "Controlled or live",
+      "group": "Context",
+      "kind": "category",
+      "origin": "derived",
+      "description": "A two-way reading of Setting: a controlled setting (a test or a training run) or live use (inside the developer or out in the world).",
+      "values": [
+        {
+          "v": "controlled",
+          "label": "Controlled setting (test or training)",
+          "includes": [
+            "testing",
+            "training"
+          ]
+        },
+        {
+          "v": "live",
+          "label": "Live use (internal or real-world)",
+          "includes": [
+            "internal",
+            "real_world"
+          ]
+        },
+        {
+          "v": "undisclosed",
+          "label": "Not disclosed",
+          "includes": [
+            "other"
+          ]
         }
       ]
     },

@@ -135,3 +135,11 @@ footer { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--border
 .case-formats { display: flex; gap: 12px; align-items: baseline; font-size: 13px; }
 .case-formats span { color: var(--muted); }
 .case-formats a { font-weight: 600; }
+
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.pair .side + .side { border-left: 1px solid var(--border); padding-left: 18px; }
+.side-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; min-height: 28px; }
+.side-head h4 { margin: 0; font-size: 14px; flex-basis: 100%; }
+.side-head .hint { min-height: 32px; display: flex; align-items: center; gap: 8px; }
+.side-head h4 span { font-weight: 400; margin-left: 8px; opacity: .7; font-size: 12px; }
+@media (max-width: 900px) { .pair { grid-template-columns: minmax(0, 1fr); } .pair .side + .side { border-left: 0; padding-left: 0; border-top: 1px solid var(--border); padding-top: 14px; } }
