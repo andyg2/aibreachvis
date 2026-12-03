@@ -44,7 +44,7 @@ const all = [];
 all.push(join(DIR, 'llms.txt'), join(DIR, 'llms-full.txt'), join(DIR, '404.html'));
 const exists = new Set(all.map((p) => p.toLowerCase())); for (const extra of ['index.html', 'data/corpus.json', 'data/corpus.csv', 'data/LICENSE.txt']) exists.add(join(DIR, extra).toLowerCase());
 const big = []; const BIG = 40000;
-let bytes = 0; let views = 0; let linksChecked = 0; const perDepth = {}; let statSampled = 0;
+let bytes = 0; let views = 0; let pointers = 0; let twins = 0; let linksChecked = 0; const perDepth = {}; let statSampled = 0;
 const viewRoot = join(DIR, 'api', 'v1', 'view');
 const checkUrl = (u, from) => { if (u !== SITE && u.endsWith('/')) return; /* an address prefix quoted in a rule, not a link */ const f = urlToFile(u); if (!f) return; linksChecked++; if (!exists.has(f.toLowerCase())) bad('dead link', `${u}  (in ${relative(DIR, from)})`); };
 
@@ -56,9 +56,19 @@ for (const p of all) {
   if (p.endsWith('.json')) {
     let j; try { j = JSON.parse(text); } catch (e) { bad('json', `${relative(DIR, p)}: ${e.message}`); continue; }
     if (p.startsWith(viewRoot) && !(p.endsWith('index.json') && j.narrower && !j.filter)) {
-      views++;
       const rel = relative(viewRoot, p).replace(/\\/g, '/').replace(/\.json$/, '');
       const ks = rel === 'all' ? [] : rel.split('/');
+      if (j.wrong_order) {
+        // A pointer left at a two-filter address whose keys are the wrong way round.
+        pointers++;
+        const right = [...ks].sort(ascii);
+        if (ks.length !== 2 || right.join('/') === ks.join('/')) bad('pointer', `${rel}: pointer at an address that is in order`);
+        if (j.use !== `${API}view/${right.join('/')}.json`) bad('pointer', `${rel}: points to ${j.use}`);
+        if (j.count !== match(ks).length) bad('pointer', `${rel}: count ${j.count}`);
+        checkUrl(j.use, p); if (!exists.has(p.replace(/\.json$/, '.md').toLowerCase())) bad('pointer', `${rel}: no Markdown pointer`);
+        continue;
+      }
+      views++;
       perDepth[ks.length] = (perDepth[ks.length] ?? 0) + 1;
       if ([...ks].sort(ascii).join('/') !== ks.join('/')) bad('order', `${rel}: keys not in ASCII order`);
       if (new Set(ks).size !== ks.length) bad('order', `${rel}: repeated key`);
@@ -97,7 +107,14 @@ for (const p of all) {
       for (const u of j.broader) checkUrl(u, p);
       checkUrl(j.how_to_read, p); checkUrl(j.guide, p); if (j.narrower.all_keys) checkUrl(j.narrower.all_keys, p);
       // Slim views must say so, and may not carry titles; full views must carry them.
-      if (j.slim ? j.cases.some((x) => 'title' in x) : j.cases.some((x) => !x.title)) bad('slim', `${rel}: case titles do not match the slim flag`);
+      if (j.cases.some((x) => !x.title)) bad('titles', `${rel}: a case has no title`);
+      if (!j.built_on || j.corpus_version !== corpus.meta.corpus_version) bad('version', `${rel}: built_on or corpus_version missing`);
+      // Views with up to two filters have a readable twin that must agree with the data file.
+      const mdPath = p.replace(/\.json$/, '.md');
+      if (ks.length <= 2) {
+        if (!exists.has(mdPath.toLowerCase())) bad('twin', `${rel}: no Markdown twin`);
+        else { twins++; const md = readFileSync(mdPath, 'utf8'); if (!md.includes(`${j.count} of ${j.total_cases} case`)) bad('twin', `${rel}: Markdown count differs`); if (ks.length && j.cases.some((x) => !md.includes(`| ${x.id} |`))) bad('twin', `${rel}: Markdown case list differs`); }
+      } else if (exists.has(mdPath.toLowerCase())) bad('twin', `${rel}: unexpected Markdown twin`);
       if (j.broader.length !== ks.length) bad('broader', `${rel}: ${j.broader.length} broader links for ${ks.length} filters`);
       // Statistics on a sample (all shallow views, one in 40 of the rest).
       if (ks.length <= 1 || views % 40 === 0) {
@@ -129,6 +146,24 @@ for (let d = 2; d <= manifest.deepest_level; d++) {
   for (const node of frontier) { const last = node.ks[node.ks.length - 1]; for (const k of allKeys) { if (k <= last) continue; const s2 = sets.get(k); let n = 0; const inter = new Set(); for (const i of node.set) if (s2.has(i)) { n++; inter.add(i); } if (n >= levelMin[d]) next.push({ ks: [...node.ks, k], set: inter }); } }
   expected[d] = next.length; frontier = next;
 }
+if (pointers !== (manifest.deepest_level >= 2 ? expected[2] : 0)) bad('pointer', `found ${pointers} wrong-order pointers, expected ${expected[2] ?? 0}`);
+// The one-table file: one row per case, values equal to a fresh reading of the corpus.
+{
+  const rows = readFileSync(join(DIR, 'api', 'v1', 'cases', 'compact.tsv'), 'utf8').trim().split('\n').map((l) => l.split('\t')); const head = rows.shift();
+  if (rows.length !== cases.length) bad('compact', `${rows.length} rows for ${cases.length} cases`);
+  const md = readFileSync(join(DIR, 'api', 'v1', 'cases', 'compact.md'), 'utf8');
+  for (const r of rows) {
+    const i = cases.findIndex((c) => c.id === r[0]); if (i < 0) { bad('compact', `unknown case ${r[0]}`); continue; }
+    const c = cases[i];
+    if (!md.includes(`| ${c.id} |`)) bad('compact', `${c.id} missing from compact.md`);
+    head.forEach((col, n) => {
+      if (['id', 'title', 'reported', 'danger_score'].includes(col)) { const want = col === 'reported' ? c.disclosed ?? '' : col === 'danger_score' ? String(c.danger_score ?? '') : String(c[col]).replace(/[\t\r\n]+/g, ' '); if (r[n] !== want) bad('compact', `${c.id}: ${col} is "${r[n]}"`); return; }
+      const vals = r[n] ? r[n].split(', ') : [];
+      const want = [...caseKeys[i]].filter((k) => k.startsWith(`${col}.`)).map((k) => k.slice(col.length + 1));
+      if ([...vals].sort().join('|') !== want.sort().join('|')) bad('compact', `${c.id}: ${col} is "${r[n]}", corpus gives "${want.join(', ')}"`);
+    });
+  }
+}
 for (const [d, n] of Object.entries(expected)) if ((perDepth[d] ?? 0) !== n) bad('missing', `${d}-filter views: found ${perDepth[d] ?? 0} files, expected ${n}`);
 
 // --- other endpoints, spot checks ---
@@ -150,7 +185,7 @@ const xt = JSON.parse(readFileSync(join(DIR, 'api', 'v1', 'crosstab', 'category'
 xt.rows.forEach((r, i) => { if (r.row_total !== xt.counts[i].reduce((a, b) => a + b, 0) || r.cases_in_corpus !== sets.get(r.key).size) bad('crosstab', `${r.key} totals`); xt.columns.forEach((c, j) => { if (xt.counts[i][j] !== match([r.key, c.key]).length) bad('crosstab', `${r.key} x ${c.key}`); }); });
 
 for (const [k, n] of Object.entries(seen)) if (n > 5) console.log(`  ... ${n} problems of kind [${k}] in total`);
-console.log(`Checked ${all.length.toLocaleString('en-GB')} files, ${(bytes / 1048576).toFixed(1)} MB. Views: ${views.toLocaleString('en-GB')} (${Object.entries(perDepth).map(([d, n]) => `${d} filter${d === '1' ? '' : 's'}: ${n.toLocaleString('en-GB')}`).join(', ')}). Links checked: ${linksChecked.toLocaleString('en-GB')}. Statistics re-computed for ${statSampled.toLocaleString('en-GB')} views.`);
+console.log(`Checked ${all.length.toLocaleString('en-GB')} files, ${(bytes / 1048576).toFixed(1)} MB. Views: ${views.toLocaleString('en-GB')} (${Object.entries(perDepth).map(([d, n]) => `${d} filter${d === '1' ? '' : 's'}: ${n.toLocaleString('en-GB')}`).join(', ')}). Wrong-order pointers: ${pointers.toLocaleString('en-GB')}. Markdown twins compared: ${twins.toLocaleString('en-GB')}. Links checked: ${linksChecked.toLocaleString('en-GB')}. Statistics re-computed for ${statSampled.toLocaleString('en-GB')} views.`);
 
 big.sort((a, b) => b[0] - a[0]);
 console.log(`Files over ${BIG.toLocaleString('en-GB')} characters (fetch tools may cut these): ${big.length}${big.length ? ` - largest: ${big.slice(0, 6).map(([n, f]) => `${f} (${Math.round(n / 1000)}k)`).join(', ')}` : ''}`);
