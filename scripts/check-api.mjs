@@ -63,9 +63,9 @@ for (const p of all) {
         pointers++;
         const right = [...ks].sort(ascii);
         if (ks.length !== 2 || right.join('/') === ks.join('/')) bad('pointer', `${rel}: pointer at an address that is in order`);
-        if (j.use !== `${API}view/${right.join('/')}.json`) bad('pointer', `${rel}: points to ${j.use}`);
+        if (j.correct_url !== `${API}view/${right.join('/')}.json`) bad('pointer', `${rel}: points to ${j.correct_url}`);
         if (j.count !== match(ks).length) bad('pointer', `${rel}: count ${j.count}`);
-        checkUrl(j.use, p); if (!exists.has(p.replace(/\.json$/, '.md').toLowerCase())) bad('pointer', `${rel}: no Markdown pointer`);
+        checkUrl(j.correct_url, p); if (!exists.has(p.replace(/\.json$/, '.md').toLowerCase())) bad('pointer', `${rel}: no Markdown pointer`);
         continue;
       }
       views++;
