@@ -1,0 +1,22 @@
+AI Breach Vis corpus: licence and credits
+
+This project's own work (assessed and computed fields, and the cases it added) is licensed
+Creative Commons Attribution 4.0 International (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
+
+Datasets this corpus draws on:
+
+- AI Overreach Tracker, Benjamin Strick, dataset 1.1.0, snapshot 15 November 2026
+  https://benjaminstrick.com/ai-overreach-tracker/
+  Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+  Cases: 87. Case records taken as published; wording unchanged. This project adds its own assessed and computed fields alongside.
+
+- AI Incident Database, Responsible AI Collaborative
+  https://incidentdatabase.ai/
+  Licence: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+  Cases: 11. Used to find incidents and their linked reports. Cases found this way are written in this project's own words from those reports and carry the database's incident number. None of the database's text is reproduced.
+
+Changes made: Adds fields marked "assessed" (our own reading of the cited sources) and "derived" (computed) to each upstream case. Upstream wording is unchanged. Assessed fields are judgements, not statements by the upstream author or the sources. Cases marked as added by this project are not in the upstream tracker: they were written by this project from the cited reports, in its own words, and where one was found through the AI Incident Database the incident number is given.
+
+Reports and statements: each case links to the reports it rests on (123 documents from 75 publishers). These, with any quotations and archived copies, are not included here and remain the property of their owners. When using a claim, identify the case and cite its linked primary source.
+
+If you reuse this corpus, credit AI Breach Vis and the datasets above for the cases that come from them (each case says where its record is from), and say what you changed.
