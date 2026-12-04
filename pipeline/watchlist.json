@@ -341,12 +341,11 @@
       "id": "epoch-publications",
       "name": "Epoch AI publications",
       "group": "Evaluators",
-      "type": "page",
-      "url": "https://epoch.ai/publications",
-      "link_pattern": "/(publications|blog|gradient-updates|data-insights)/.+",
+      "type": "rss",
+      "url": "https://epoch.ai/atom.xml",
       "filter": "keywords",
-      "reviewed": false,
-      "note": "Loads but no post links are picked up yet; the link rule needs working out. It published an incident report about agents attempting exploits on its website."
+      "reviewed": true,
+      "note": "Reads the site feed (the publications page builds its list in the browser, so no links could be picked up from it)."
     }
   ]
 }
