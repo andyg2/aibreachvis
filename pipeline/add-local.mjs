@@ -2,8 +2,9 @@
 // Reads data/work/drafts/*.json, each { cases: [ { case, reach, assessment } ] } in the shape set
 // out in pipeline/AIID-REVIEW.md. Cases go to data/local/cases.json and data/local/reach.json,
 // their assessments to data/overlay/parts/local-drafts.json.
+// A merged draft file is moved to data/work/drafts/done/ so it is never applied twice.
 // Usage: node pipeline/add-local.mjs [--dry]
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { DATA, P, parseArgs, readJson, writeJson } from './lib/common.mjs';
 
@@ -26,10 +27,11 @@ const local = readJson(P.localCases, []);
 const reach = readJson(P.localReach, { status: 'local', cases: {} });
 const partFile = join(DATA, 'overlay', 'parts', 'local-drafts.json');
 const part = readJson(partFile, { cases: {}, format_feedback: { missing_fields: [], missing_values: [], unclear_definitions: [], record_issues: [] } });
-let problems = 0; const added = [];
+let problems = 0; const added = []; const files = [];
 const bad = (id, msg) => { console.log(`  PROBLEM ${id}: ${msg}`); problems++; };
 
 for (const f of existsSync(dir) ? readdirSync(dir).filter((x) => x.endsWith('.json')).sort() : []) {
+  files.push(f);
   for (const r of clean(readJson(join(dir, f))).cases ?? []) {
     const c = r.case ?? {};
     for (const k of REQUIRED) if (c[k] === undefined || c[k] === null || c[k] === '') bad(c.id, `missing ${k}`);
@@ -55,4 +57,6 @@ if (flags.dry || problems) process.exit(problems ? 1 : 0);
 writeJson(P.localCases, local);
 writeJson(P.localReach, reach);
 writeJson(partFile, part);
+mkdirSync(join(dir, 'done'), { recursive: true });
+for (const f of files) renameSync(join(dir, f), join(dir, 'done', f));
 console.log('Next: node pipeline/merge-assessments.mjs, then npm run data:fetch && npm run data:extract, then npm run data:compile.');

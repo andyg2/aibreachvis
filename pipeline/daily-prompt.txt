@@ -13,12 +13,20 @@ Steps:
    - Items already marked watching or pending: check whether anything found today corroborates them and say so in the note.
    - Items marked needs_manual wait for the user to save a page by hand; leave them alone unless the saved file has appeared.
 
-3. Do NOT add cases, change case records, change the field definitions, commit, push, publish or deploy. Adding cases waits for the user. Publishing is done by a separate fixed step after you finish (it publishes only when the corpus on this machine differs from the live site), so say in the report whether the upstream sync changed anything, because that would go live.
+3. Adding cases. You may add a case yourself ONLY when all of these hold; otherwise leave it as "reading" for the user:
+   a. Clear-cut. The AI plainly went off script of its own accord: nobody told it to do the thing. Typical signs: it subverted a rule, check or measurement; it acted covertly or hid or misreported what it did; or it went out of its way, trying one thing after another to get a simple or impossible task done, and crossed a limit doing so.
+   b. Not borderline. If the action could fairly be read as the AI just trying to be helpful without going out of its way (for example restarting work an administrator had stopped), or if the only question is whether a limit existed at all, whether a fully simulated test counts, or whether the product was simply designed with wide permissions, it is borderline: do NOT add it. Leave it as "reading" and say in the note what the open question is.
+   c. Corroborated, as in step 2 (confirmed at least in part by the developer, the affected organisation, a government body or an evaluator, or public traces an independent party has checked). You have read the primary source yourself, in full for short documents and the relevant sections for long ones.
+   d. Not already in the corpus (check the closest existing cases the ingest step reports, and public/data/corpus.json).
+   e. At most 3 cases in one run. If more qualify, add the 3 best supported and leave the rest as "reading".
+   How to add: follow pipeline/AIID-REVIEW.md (section "Case record" and the reach scale) and pipeline/ASSESSING.md exactly. Write one file per case to data/work/drafts/<case-id>.json with the shape {"cases":[{"case":{...},"reach":{"achieved":n,"attempted":null,"note":null},"assessment":{...}}]}. Add found_via only if the lead came from the AI Incident Database. The id must describe who and what. Write in your own words; the caveat must say who confirms what and what is not known. Then run, in order: node pipeline/add-local.mjs --dry (fix any problem it reports), node pipeline/add-local.mjs, node pipeline/merge-assessments.mjs (must report 0 validation problems), npm run data:fetch, npm run data:extract. Set the inbox item to case_added with a note naming the case id. If any of these steps fails and you cannot fix it, say so plainly in the report.
+   Never change or remove an existing case record, never change the field definitions, and never commit, push, publish or deploy. Publishing is done by a separate fixed step after you finish (it publishes whenever the corpus on this machine differs from the live site), so anything you add goes live straight away: when in doubt, do not add.
 
 4. Run: npm run data:compile   (refreshes the local Pipeline page)
 
 5. Write the report to data/work/daily/<today's date as YYYY-MM-DD>.md with these sections, in plain English, short:
-   - Summary: one or two sentences.
+   - Summary: one or two sentences. If you added any case, say so first.
+   - Cases added by this run: for each, the case id, title, link to the primary source, who confirms it, and one sentence on why it was clear-cut. Write "None" if none.
    - Strong candidates (need a decision): title, link, what happened, who confirms it, closest existing case.
    - Watching: new or updated items and what would confirm them.
    - Rejected: count, with one line per item.
