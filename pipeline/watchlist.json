@@ -78,7 +78,15 @@
       "violation": 2,
       "instruction violations": 3,
       "unprompted": 2,
-      "on its own": 1
+      "on its own": 1,
+      "exploit": 2,
+      "steal": 2,
+      "stole": 2,
+      "hijack": 2,
+      "backdoor": 2,
+      "back door": 2,
+      "attack": 1,
+      "sabotag": 3
     },
     "threshold": 3
   },
@@ -267,18 +275,26 @@
       "group": "Community",
       "type": "hn",
       "queries": [
-        "AI agent deleted",
-        "agent sandbox escape",
-        "AI agent unauthorized",
-        "agent went rogue",
-        "AI agent security incident",
-        "model evaluation incident",
-        "misalignment report",
-        "AI agent production database"
+        "AI agent",
+        "AI agents",
+        "LLM agent",
+        "coding agent",
+        "Claude",
+        "GPT",
+        "Gemini",
+        "OpenAI",
+        "Anthropic",
+        "DeepMind",
+        "AI model",
+        "misalignment",
+        "AI safety",
+        "sandbox"
       ],
       "min_points": 30,
       "filter": "keywords",
-      "reviewed": true
+      "reviewed": true,
+      "lookback_days": 10,
+      "note": "Broad searches over the last 10 days (stories take time to gather points); the keyword scoring then decides what is queued. The earlier long search phrases had to match in full and returned almost nothing."
     },
     {
       "id": "securityweek",

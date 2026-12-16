@@ -24,7 +24,7 @@ const added = []; const report = [];
 await pool(sources, 4, async (src) => {
   const st = state.sources[src.id] ?? { seen: [] };
   const first = !st.last_ok;
-  const sinceTs = first ? Date.now() - FIRST_RUN_DAYS * 864e5 : Date.parse(st.last_ok) - 3 * 864e5;
+  const sinceTs = first ? Date.now() - FIRST_RUN_DAYS * 864e5 : Date.parse(st.last_ok) - (src.lookback_days ?? 3) * 864e5;
   const res = await readSource(src, { sinceTs });
   const seen = new Set(st.seen ?? []);
   let fresh = 0; let kept = 0;

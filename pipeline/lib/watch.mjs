@@ -66,7 +66,7 @@ export async function readSource(src, { sinceTs }) {
     if (src.type === 'hn') {
       const found = new Map();
       for (const q of src.queries ?? []) {
-        const api = `https://hn.algolia.com/api/v1/search_by_date?query=${encodeURIComponent(q)}&tags=story&hitsPerPage=40&numericFilters=${encodeURIComponent(`created_at_i>${Math.floor(sinceTs / 1000)},points>=${src.min_points ?? 30}`)}`;
+        const api = `https://hn.algolia.com/api/v1/search_by_date?query=${encodeURIComponent(q)}&tags=story&hitsPerPage=100&numericFilters=${encodeURIComponent(`created_at_i>${Math.floor(sinceTs / 1000)},points>=${src.min_points ?? 30}`)}`;
         const res = await fetch(api, { signal: AbortSignal.timeout(30000) });
         if (!res.ok) throw new Error(`http ${res.status}`);
         for (const h of (await res.json()).hits ?? []) {
