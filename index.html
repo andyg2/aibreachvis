@@ -18,7 +18,20 @@
       _paq.push(["setDocumentTitle", document.domain + "/" + document.title]);
       _paq.push(["setCookieDomain", "*.andyg2.github.io"]);
       _paq.push(["setDomains", ["*.andyg2.github.io"]]);
+      /* The app changes view through the part of the address after #. Report each view as its own page. */
+      var viewUrl = function() { return location.origin + location.pathname + location.hash.replace(/^#\/?/, '').split('?')[0]; };
+      _paq.push(['setCustomUrl', viewUrl()]);
       _paq.push(['trackPageView']);
+      var lastView = viewUrl();
+      window.addEventListener('hashchange', function() {
+        var now = viewUrl();
+        if (now === lastView) return;
+        _paq.push(['setReferrerUrl', lastView]);
+        _paq.push(['setCustomUrl', now]);
+        _paq.push(['setDocumentTitle', document.domain + '/' + document.title]);
+        _paq.push(['trackPageView']);
+        lastView = now;
+      });
       _paq.push(['enableLinkTracking']);
       (function() {
         var u="https://aibreachvis.matomo.cloud/";
