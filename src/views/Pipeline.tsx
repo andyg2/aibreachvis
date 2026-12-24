@@ -10,7 +10,11 @@ interface Blocked { url: string; title: string; publisher: string | null; case_i
 export interface PipelineData { generated_at: string; watch: Watch[]; inbox: Item[]; blocked_case_sources: Blocked[] }
 
 const LIVE = import.meta.env.DEV;
+// The status file only ever exists on this machine, so the published site does not ask for it
+// (asking produced a "not found" error on every visit).
+const ON_THIS_MACHINE = LIVE || ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
 export async function loadPipeline(): Promise<PipelineData | null> {
+  if (!ON_THIS_MACHINE) return null;
   try {
     const r = await fetch(LIVE ? '/__pipeline' : 'data/pipeline.json');
     return r.ok ? await r.json() : null;
