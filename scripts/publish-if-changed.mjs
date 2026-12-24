@@ -1,8 +1,8 @@
 // Publish step of the unattended daily run.
 // Compares the corpus compiled on this machine with the one on the live site and, only when the
 // cases, sources or field definitions differ, runs the normal publish (npm run deploy).
-// The daily run itself never adds cases: what gets published is upstream changes picked up by the
-// sync plus whatever was approved and merged in a session with the user.
+// What gets published: upstream changes picked up by the sync, clear-cut cases the daily run added,
+// and whatever was approved and merged in a session with the user.
 // Usage: node scripts/publish-if-changed.mjs [--dry]
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -11,9 +11,17 @@ import { spawnSync } from 'node:child_process';
 const dry = process.argv.includes('--dry');
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 const LIVE = (pkg.homepage ?? 'https://andyg2.github.io/aibreachvis/').replace(/\/?$/, '/') + 'data/corpus.json';
-// Everything except the build date, in a stable order.
+// Only content counts. Housekeeping values that move whenever the nightly run syncs or re-reads a
+// page are left out: the build date, the upstream sync date, the duplicate-check totals, and for
+// each source the date, method and word count of the last download.
 const sortKeys = (v) => (Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v);
-const print = (c) => { const { generated_on, ...meta } = c.meta ?? {}; return createHash('sha256').update(JSON.stringify(sortKeys({ ...c, meta }))).digest('hex'); };
+const content = (c) => {
+  const { generated_on, dedupe, upstream, ...meta } = c.meta ?? {};
+  const { synced_on, ...up } = upstream ?? {};
+  const sources = (c.sources ?? []).map(({ fetched_on, method, words, ...s }) => s);
+  return { ...c, meta: { ...meta, upstream: up }, sources };
+};
+const print = (c) => createHash('sha256').update(JSON.stringify(sortKeys(content(c)))).digest('hex');
 const ids = (c) => new Set((c.cases ?? []).map((x) => x.id));
 
 const local = JSON.parse(readFileSync('public/data/corpus.json', 'utf8'));
